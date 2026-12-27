@@ -123,7 +123,8 @@ jobs:
       - run: npm ci
       - run: npm run site
       - run: npx playwright install --with-deps ${{ matrix.browser }}
-      - run: npx playwright test --trace off --project ${{ matrix.project }}
+      # Firefox only draws 3D without a graphics card when it has a screen, so it gets a pretend one.
+      - run: ${{ matrix.browser == 'firefox' && 'xvfb-run -a' || '' }} npx playwright test --trace off --project ${{ matrix.project }} ${{ matrix.browser == 'firefox' && '--headed' || '' }}
 
   publish:
     name: Publish the website
