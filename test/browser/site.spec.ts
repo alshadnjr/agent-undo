@@ -188,15 +188,23 @@ test('a shared link opens at its section, and a link holds its aim while the pag
 
 test('a key press stops the trip to a section', async ({ page }) => {
   await open(page)
-  await page.evaluate(() => document.querySelector<HTMLElement>('a[href="#install"]')!.click())
-  // In the page itself, so that a slow test machine can't miss the moment.
-  await page.evaluate(async () => {
-    while (scrollY < 50) await new Promise(requestAnimationFrame)
-    dispatchEvent(new KeyboardEvent('keydown', { key: 'Shift' }))
+  // In the page itself, so that a slow test machine can't miss the moment. The trip follows the
+  // clock, so one long frame can still carry it all the way. Then there was nothing to stop: go again.
+  const pressed = await page.evaluate(async () => {
+    const end = document.getElementById('install')!.offsetTop
+    for (let i = 0; i < 10; i++) {
+      scrollTo({ top: 0, behavior: 'instant' })
+      while (scrollY > 0) await new Promise(requestAnimationFrame)
+      document.querySelector<HTMLElement>('a[href="#install"]')!.click()
+      while (scrollY < 50) await new Promise(requestAnimationFrame)
+      const at = scrollY
+      dispatchEvent(new KeyboardEvent('keydown', { key: 'Shift' }))
+      if (at < end - 2) return at
+    }
+    throw new Error('the trip was always over before the key press')
   })
   await still(page)
-  const stopped = await page.evaluate(() => scrollY)
-  expect(stopped).toBeLessThan(await page.evaluate(() => document.getElementById('install')!.offsetTop - 200))
+  expect(Math.abs((await page.evaluate(() => scrollY)) - pressed)).toBeLessThan(2)
   await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }))
   await page.waitForTimeout(800)
   expect(await page.evaluate(() => scrollY)).toBe(0)
