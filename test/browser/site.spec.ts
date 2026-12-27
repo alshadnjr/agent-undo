@@ -20,6 +20,13 @@ const open = async (page: Page) => {
   // Either the 3D table or the still picture that stands in for it.
   await expect(page.locator('canvas.yes, .still')).toHaveCount(1)
 }
+/** Waits until the page has stopped scrolling. */
+const still = (page: Page) =>
+  page.waitForFunction(async () => {
+    const before = scrollY
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    return scrollY === before
+  })
 /** Scrolls to a place in the story, from 0 to 1. */
 const storyAt = (page: Page, part: number) =>
   page.evaluate((p) => {
@@ -133,6 +140,7 @@ test('every link in the menu leads somewhere', async ({ page, isMobile }) => {
     await expect
       .poll(() => page.evaluate((i) => Math.abs(document.getElementById(i)!.getBoundingClientRect().top), id))
       .toBeLessThan(8)
+    await still(page)
     // Scrolling back up a little brings the menu back.
     await expect(async () => {
       if (isMobile) await page.evaluate(() => scrollBy(0, -100))

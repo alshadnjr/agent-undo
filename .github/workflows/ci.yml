@@ -159,9 +159,9 @@ jobs:
           url="${{ steps.pages.outputs.page_url }}" && url="${url%/}"
           script=$(ls site/assets/index-*.js | head -1)
           for _ in $(seq 30); do
-            curl -sf "$url" | grep -q "$(basename "$script")" && break
+            curl -sf "$url/" | grep -q "$(basename "$script")" && break
             sleep 5
           done
-          curl -sSf "$url" | grep -q "$(basename "$script")"
+          curl -sSf "$url/" | grep -q "$(basename "$script")"
           curl -sSf -o /dev/null "$url/assets/$(basename "$script")"
           curl -sSf -o /dev/null "$url/og.png"
