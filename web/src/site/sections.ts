@@ -7,10 +7,14 @@ import type Lenis from 'lenis'
 export function sectionLinks(lenis: Lenis | undefined): { moved(): void; stop(): void } {
   let aim: HTMLElement | undefined
   let opening = false
+  /** How far down the page the target was when the trip began. */
+  let goal = 0
+  const place = () => (aim ? aim.getBoundingClientRect().top + scrollY : 0)
   const find = (hash: string) => document.getElementById(decodeURIComponent(hash.slice(1))) ?? undefined
   const go = (smooth: boolean) => {
     if (!aim) return
     if (!lenis || !smooth) return aim.scrollIntoView({ behavior: 'instant' })
+    goal = place()
     lenis.resize()
     // A set length, because easing towards a target never quite ends and would fight the next scroll.
     lenis.scrollTo(aim, { duration: 1.1, easing: (t) => 1 - (1 - t) ** 4, onComplete: land })
@@ -62,8 +66,8 @@ export function sectionLinks(lenis: Lenis | undefined): { moved(): void; stop():
     moved() {
       if (opening) go(false)
       // A trip that was cut short must not start again later.
-      else if (lenis?.isScrolling === 'smooth') go(true)
-      else letGo()
+      else if (lenis?.isScrolling !== 'smooth') letGo()
+      else if (Math.abs(place() - goal) > 1) go(true)
     },
     stop() {
       document.removeEventListener('click', onClick)
