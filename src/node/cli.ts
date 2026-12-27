@@ -141,7 +141,7 @@ async function open(
   try {
     const undo = await AgentUndo.open({
       ...(database && { database }),
-      ...(root && { disk: await folder(root) }),
+      ...(root && { disk: await folder(root, history) }),
       store: await folderStore(history),
       ...(options.autoApprove !== undefined && { autoApprove: options.autoApprove }),
       ...(options.maxRows !== undefined && { maxRows: options.maxRows }),

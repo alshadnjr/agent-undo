@@ -8,8 +8,17 @@ import { UndoError } from '../core/types.ts'
 const HIDDEN = new Set(['.agent-undo', '.git', 'node_modules'])
 
 /** Works inside one real folder, and refuses to follow links out of it. */
-export async function folder(root: string): Promise<Disk> {
+export async function folder(root: string, history?: string): Promise<Disk> {
   const top = await realpath(root)
+  // The history may be kept under another name. An agent that could edit it could rewrite the past.
+  const kept =
+    history &&
+    path
+      .relative(top, await realpath(history))
+      .split(path.sep)
+      .join('/')
+      .toLowerCase()
+  const inside = (relative: string) => `${relative.toLowerCase()}/`.startsWith(`${kept}/`)
   const absolute = (relative: string) => path.join(top, ...relative.split('/'))
 
   /** Refuses any path that passes through a link, even one that stays inside the folder. */
@@ -33,6 +42,7 @@ export async function folder(root: string): Promise<Disk> {
       if (relative === '') return '.'
       const hidden = relative.split('/').find((part) => HIDDEN.has(part.toLowerCase()))
       if (hidden) throw new UndoError('failed', `Agent Undo does not touch ${hidden}.`)
+      if (kept && inside(relative)) throw new UndoError('failed', 'Agent Undo does not touch its own history.')
       await noLinks(relative)
       return relative
     },
@@ -80,7 +90,7 @@ export async function folder(root: string): Promise<Disk> {
       const walk = async (directory: string, prefix: string) => {
         const entries = await readdir(directory, { withFileTypes: true })
         for (const entry of entries.sort((a, b) => (a.name < b.name ? -1 : 1))) {
-          if (HIDDEN.has(entry.name.toLowerCase())) continue
+          if (HIDDEN.has(entry.name.toLowerCase()) || (kept && inside(prefix + entry.name))) continue
           if (entry.isDirectory()) await walk(path.join(directory, entry.name), `${prefix}${entry.name}/`)
           else if (entry.isFile()) found.push(prefix + entry.name)
         }

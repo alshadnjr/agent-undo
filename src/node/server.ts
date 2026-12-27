@@ -105,7 +105,12 @@ export async function serve({ undo, assets, version, port = 4280, patience }: Se
       return void response.writeHead(405).end()
     }
     const [, id, verb] = match as unknown as [string, string, string]
-    const body = JSON.parse((await readBody(request)) || '{}') as { note?: unknown }
+    let body: { note?: unknown }
+    try {
+      body = JSON.parse((await readBody(request)) || '{}') ?? {}
+    } catch {
+      return json(response, 400, { problem: { code: 'failed', message: "That isn't valid JSON." } })
+    }
     if (verb === 'approve') await undo.approve(id)
     else if (verb === 'block') await undo.block(id, typeof body.note === 'string' ? body.note.slice(0, 500) : undefined)
     else if (verb === 'undo') await undo.undo(id)
@@ -133,7 +138,7 @@ export async function serve({ undo, assets, version, port = 4280, patience }: Se
   }
 
   async function page(pathname: string, response: ServerResponse): Promise<void> {
-    const file = path.join(assets, pathname === '/' ? 'index.html' : path.normalize(decodeURIComponent(pathname)))
+    const file = path.join(assets, pathname === '/' ? 'index.html' : path.normalize(pathname))
     if (!file.startsWith(path.resolve(assets) + path.sep)) return void response.writeHead(404).end('Not found')
     try {
       const content = await readFile(file)

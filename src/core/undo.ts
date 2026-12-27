@@ -136,6 +136,7 @@ export class AgentUndo {
   block(id: string, note?: string): Promise<Action> {
     return this.#inTurn(async () => {
       const saved = this.#find(id, 'pending')
+      await this.#settle(saved, 'pending')
       Object.assign(saved.action, { status: 'blocked', decidedAt: new Date().toISOString(), ...(note && { note }) })
       delete saved.action.problem
       await this.#save(saved)
@@ -220,6 +221,7 @@ export class AgentUndo {
 
   async #apply(saved: Saved): Promise<Columns | undefined> {
     const { action } = saved
+    await this.#settle(saved, 'pending')
     const run = await this.#start(saved, 'apply')
     try {
       let result: Columns | undefined
@@ -231,6 +233,7 @@ export class AgentUndo {
       await this.#finish(saved)
       return result
     } catch (error) {
+      if (await this.#landed(saved, error)) return undefined
       const { problem } = asUndoError(error)
       delete action.automatic
       action.problem = problem
@@ -246,6 +249,7 @@ export class AgentUndo {
 
   async #reverse(saved: Saved, status: 'undone' | 'applied'): Promise<Action> {
     const { action } = saved
+    await this.#settle(saved, action.status)
     const run = await this.#start(saved, 'undo')
     try {
       if (action.request.kind === 'sql') await this.#needPostgres().undo(action.run!, run)
@@ -256,6 +260,7 @@ export class AgentUndo {
       await this.#finish(saved)
       return action
     } catch (error) {
+      if (await this.#landed(saved, error)) return action
       await this.#finish(saved, asUndoError(error).problem)
       throw error
     }
@@ -277,24 +282,65 @@ export class AgentUndo {
     await this.#save(saved)
   }
 
+  /** After a crash: works out what became of anything that was still running. */
   async #recover(): Promise<void> {
     for (const saved of this.#saved.values()) {
       const { action } = saved
       if (!action.running) continue
-      const { id, doing } = action.running
       if (action.request.kind === 'sql') {
-        if (await this.#needPostgres().committed(id)) {
-          const now = new Date().toISOString()
-          if (doing === 'apply') Object.assign(action, { status: 'applied', run: id, decidedAt: now })
-          else
-            Object.assign(action, {
-              status: action.status === 'applied' ? 'undone' : 'applied',
-              run: id,
-              undoneAt: now,
-            })
-        }
-      } else await this.#needFiles().recover(saved.steps!, action.status === 'applied' ? 'undo' : 'apply')
+        // Started without its database this time. It is settled when the database is back.
+        if (!this.#postgres) continue
+        await this.#catchUp(saved)
+      } else {
+        if (!this.#files) continue
+        await this.#files.recover(saved.steps!, action.status === 'applied' ? 'undo' : 'apply')
+      }
       await this.#finish(saved)
+    }
+  }
+
+  /** Asks the database whether a run was committed, and brings the action up to date if it was. */
+  async #catchUp({ action }: Saved): Promise<boolean> {
+    const { id, doing } = action.running!
+    if (!(await this.#needPostgres().committed(id))) return false
+    const now = new Date().toISOString()
+    action.run = id
+    if (doing === 'undo' && action.status === 'applied') Object.assign(action, { status: 'undone', undoneAt: now })
+    else {
+      if (doing === 'apply') action.decidedAt = now
+      action.status = 'applied'
+      delete action.undoneAt
+    }
+    return true
+  }
+
+  /**
+   * An error does not always mean that nothing happened: the connection can break just
+   * after Postgres commits. So this checks, rather than let a person approve it twice.
+   */
+  async #landed(saved: Saved, error: unknown): Promise<boolean> {
+    // Agent Undo's own refusals, and errors in files, always leave everything as it was.
+    if (saved.action.request.kind !== 'sql' || asUndoError(error).problem.code !== 'failed') return false
+    let landed: boolean
+    try {
+      landed = await this.#catchUp(saved)
+    } catch {
+      const message = 'The connection to the database was lost, so it is not known yet whether this went through.'
+      saved.action.problem = { code: 'failed', message: `${message} Try again to find out. It will not run twice.` }
+      await this.#save(saved)
+      throw new UndoError('failed', saved.action.problem.message)
+    }
+    if (landed) await this.#finish(saved)
+    return landed
+  }
+
+  /** Clears up a lost connection from last time, before anything new is started. */
+  async #settle(saved: Saved, expected: Action['status']): Promise<void> {
+    if (!saved.action.running) return
+    if (saved.action.request.kind === 'sql') await this.#catchUp(saved)
+    await this.#finish(saved)
+    if (saved.action.status !== expected) {
+      throw new UndoError('failed', 'This had already gone through before the connection was lost. Nothing ran twice.')
     }
   }
 

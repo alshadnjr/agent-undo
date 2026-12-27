@@ -165,6 +165,16 @@ describe('keeping the history on disk', () => {
     assert.deepEqual(await snapshot(), start)
     assert.equal(undo.get(action.id).status, 'pending')
   })
+  test('keeps its history out of reach when it has another name', async () => {
+    await undo.close()
+    const store = await folderStore(at('past'))
+    undo = await AgentUndo.open({ disk: await folder(root, at('past')), store })
+    assert.ok(!(await undo.listFiles()).some((file) => file.startsWith('past/')))
+    for (const path of ['past/.gitignore', 'PAST/x', 'past']) {
+      await assert.rejects(undo.propose({ kind: 'write', path, content: '' }), /own history/)
+    }
+    await undo.propose({ kind: 'write', path: 'pastel.txt', content: 'fine' })
+  })
   test('forgets old versions that nothing needs any more', async () => {
     const old = await propose({ kind: 'delete', path: 'docs' })
     await undo.approve(old.id)

@@ -59,6 +59,10 @@ export function classify(sql: string): Statement {
     const drop = parseDrop(text)
     if (drop) return drop
   }
+  // Postgres never rolls a sequence back, so even a preview of this would last.
+  if (/\bsetval\s*\(/i.test(text)) {
+    throw new UndoError('not-undoable', "Agent Undo can't undo setval, so it won't run it.")
+  }
   if (ALLOWED.has(word)) return { kind: 'query' }
   if (!KNOWN.has(word)) throw new UndoError('failed', `"${word}" is not an SQL command.`)
   throw new UndoError(

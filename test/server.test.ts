@@ -138,6 +138,8 @@ describe('the console', () => {
       /is blocked, not pending/,
     )
     assert.equal((await decide('nope', 'undo')).status, 409)
+    const broken = { method: 'POST', headers: { cookie, 'content-type': 'application/json' }, body: '{' }
+    assert.equal((await fetch(`${base}/api/actions/x/block`, broken)).status, 400)
     assert.equal((await decide(newest().id, 'explode')).status, 404)
   })
 

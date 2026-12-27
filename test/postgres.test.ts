@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { after, before, beforeEach, describe, test } from 'node:test'
-import type { Action, Preview } from '../src/core/index.ts'
+import type { Action, Database, Preview } from '../src/core/index.ts'
 import { AgentUndo, memoryStore, UndoError } from '../src/core/index.ts'
 import type { TestDatabase } from './databases.ts'
 import { testDatabase } from './databases.ts'
@@ -474,6 +474,13 @@ describe('refusing', () => {
   })
 })
 
+test('refuses to move a sequence, which no rollback could put back', async () => {
+  const action = await propose("select setval('customers_id_seq', 1, false)")
+  assert.equal(action.status, 'refused')
+  await db.exec("insert into customers (email) values ('dee@example.com')")
+  assert.match((await db.dump('customers')).join(), /\(4,dee/)
+})
+
 describe('surviving a crash', () => {
   for (const when of ['before', 'after'] as const) {
     test(`that comes just ${when} the change is committed`, async () => {
@@ -501,6 +508,58 @@ describe('surviving a crash', () => {
       if (when === 'before') await undo.approve(action.id)
       assert.equal((await db.dump('notes')).length, 0)
       await undo.undo(action.id)
+      assert.deepEqual(await everything(), start)
+    })
+  }
+
+  for (const cut of ['answer', 'connection'] as const) {
+    test(`never runs a change twice when the ${cut} is lost during a commit`, async () => {
+      const real = db.reopen()
+      let armed = false
+      let down = false
+      const flaky: Database = {
+        close: () => real.close(),
+        connect: (work) => {
+          if (down) return Promise.reject(new Error('connection refused'))
+          return real.connect((connection) =>
+            work({
+              async query(sql, params) {
+                const result = await connection.query(sql, params)
+                if (sql === 'COMMIT' && armed) {
+                  armed = false
+                  down = cut === 'connection'
+                  throw new Error('connection reset')
+                }
+                return result
+              },
+            }),
+          )
+        },
+      }
+      await undo.close()
+      undo = await AgentUndo.open({ database: flaky, store: memoryStore() })
+      const start = await everything()
+      const action = await propose('update customers set balance = balance + 1')
+
+      armed = true
+      if (cut === 'answer') await undo.approve(action.id)
+      else {
+        await assert.rejects(undo.approve(action.id), /not known yet/)
+        await assert.rejects(undo.approve(action.id), /connection refused/)
+        down = false
+        await assert.rejects(undo.approve(action.id), /Nothing ran twice/)
+      }
+      assert.equal(undo.get(action.id).status, 'applied')
+      assert.match((await db.dump('customers')).join(), /11\.50/)
+
+      armed = true
+      if (cut === 'answer') await undo.undo(action.id)
+      else {
+        await assert.rejects(undo.undo(action.id), /not known yet/)
+        down = false
+        await assert.rejects(undo.undo(action.id), /Nothing ran twice/)
+      }
+      assert.equal(undo.get(action.id).status, 'undone')
       assert.deepEqual(await everything(), start)
     })
   }

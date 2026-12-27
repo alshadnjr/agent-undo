@@ -32,7 +32,10 @@ test('shows how to connect, then every change as it comes in', async ({ page }) 
   )
   await expect(page.getByText('<img src=x onerror=alert(1)>')).toBeVisible()
   await expect(page).toHaveTitle('(1) Agent Undo')
-  expect((await new AxeBuilder({ page }).analyze()).violations.map((v) => v.id)).toEqual([])
+  // Text that is still fading in has too little contrast for a moment.
+  await expect
+    .poll(async () => (await new AxeBuilder({ page }).analyze()).violations.map((violation) => violation.id))
+    .toEqual([])
   await asked
   await page.getByRole('button', { name: 'Approve', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'This happened' })).toBeVisible()
