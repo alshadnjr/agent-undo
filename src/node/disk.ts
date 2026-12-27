@@ -9,7 +9,9 @@ const HIDDEN = new Set(['.agent-undo', '.git', 'node_modules'])
 
 /** Works inside one real folder, and refuses to follow links out of it. */
 export async function folder(root: string, history?: string): Promise<Disk> {
-  const top = await realpath(root)
+  const top = await realpath(root).catch(() => {
+    throw new UndoError('failed', `There is no folder at ${root}.`)
+  })
   // The history may be kept under another name. An agent that could edit it could rewrite the past.
   const kept =
     history &&

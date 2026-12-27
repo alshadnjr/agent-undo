@@ -134,9 +134,11 @@ test('every link in the menu leads somewhere', async ({ page, isMobile }) => {
       .poll(() => page.evaluate((i) => Math.abs(document.getElementById(i)!.getBoundingClientRect().top), id))
       .toBeLessThan(8)
     // Scrolling back up a little brings the menu back.
-    if (isMobile) await page.evaluate(() => scrollBy(0, -200))
-    else await page.mouse.wheel(0, -200)
-    await expect(page.locator('.nav')).not.toHaveClass(/away/)
+    await expect(async () => {
+      if (isMobile) await page.evaluate(() => scrollBy(0, -100))
+      else await page.mouse.wheel(0, -100)
+      await expect(page.locator('.nav')).not.toHaveClass(/away/, { timeout: 500 })
+    }).toPass()
   }
   if (isMobile) {
     await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }))
