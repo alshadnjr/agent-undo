@@ -333,9 +333,10 @@ main {
   margin-top: -70vh;
   pointer-events: none;
 }
+/* Everything overlaps a little, or graphics cards leave hairline gaps where the edges meet. */
 .wall i {
   flex: 1;
-  margin-right: -1px;
+  margin-right: -2px;
   transform-origin: 50% 100%;
 }
 .wall.ink i {
@@ -345,8 +346,11 @@ main {
   background: var(--tile);
 }
 .wall.opens {
-  margin: 0;
+  margin: -2px 0 0;
   transform: scale(-1);
+}
+.wall + section {
+  margin-top: -2px;
 }
 
 .try,
