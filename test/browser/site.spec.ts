@@ -24,7 +24,8 @@ const open = async (page: Page) => {
 const still = (page: Page) =>
   page.waitForFunction(async () => {
     const before = scrollY
-    await new Promise((resolve) => setTimeout(resolve, 300))
+    // Frames, not time: a busy test machine can go a while without drawing one.
+    for (let i = 0; i < 20; i++) await new Promise(requestAnimationFrame)
     return scrollY === before
   })
 /** Scrolls to a place in the story, from 0 to 1. */
@@ -183,6 +184,22 @@ test('a shared link opens at its section, and a link holds its aim while the pag
   await expect.poll(() => off('limits')).toBeLessThan(2)
   await page.waitForTimeout(500)
   expect(await off('limits')).toBeLessThan(2)
+})
+
+test('a key press stops the trip to a section', async ({ page }) => {
+  await open(page)
+  await page.evaluate(() => document.querySelector<HTMLElement>('a[href="#install"]')!.click())
+  // In the page itself, so that a slow test machine can't miss the moment.
+  await page.evaluate(async () => {
+    while (scrollY < 50) await new Promise(requestAnimationFrame)
+    dispatchEvent(new KeyboardEvent('keydown', { key: 'Shift' }))
+  })
+  await still(page)
+  const stopped = await page.evaluate(() => scrollY)
+  expect(stopped).toBeLessThan(await page.evaluate(() => document.getElementById('install')!.offsetTop - 200))
+  await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }))
+  await page.waitForTimeout(800)
+  expect(await page.evaluate(() => scrollY)).toBe(0)
 })
 
 test('the setup boxes switch and copy', async ({ page, browserName, context }) => {

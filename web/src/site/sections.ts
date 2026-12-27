@@ -6,12 +6,14 @@ import type Lenis from 'lenis'
  */
 export function sectionLinks(lenis: Lenis | undefined): { moved(): void; stop(): void } {
   let aim: HTMLElement | undefined
+  let opening = false
   const find = (hash: string) => document.getElementById(decodeURIComponent(hash.slice(1))) ?? undefined
   const go = (smooth: boolean) => {
     if (!aim) return
     if (!lenis || !smooth) return aim.scrollIntoView({ behavior: 'instant' })
     lenis.resize()
-    lenis.scrollTo(aim, { onComplete: land })
+    // A set length, because easing towards a target never quite ends and would fight the next scroll.
+    lenis.scrollTo(aim, { duration: 1.1, easing: (t) => 1 - (1 - t) ** 4, onComplete: land })
   }
   const land = () => {
     // Usually there already. This settles the last pixels.
@@ -20,6 +22,7 @@ export function sectionLinks(lenis: Lenis | undefined): { moved(): void; stop():
   }
   const letGo = () => {
     aim = undefined
+    opening = false
   }
 
   const onClick = (event: MouseEvent) => {
@@ -35,24 +38,36 @@ export function sectionLinks(lenis: Lenis | undefined): { moved(): void; stop():
     go(true)
   }
   document.addEventListener('click', onClick)
-  // The person comes first: any scrolling of their own ends the trip.
+  // The person comes first: a touch, a key or a scroll of their own ends the trip.
+  const takeOver = (event: Event) => {
+    if (!aim) return
+    letGo()
+    // The smooth scrolling handles the wheel itself.
+    if (event.type !== 'wheel') lenis?.scrollTo(scrollY, { immediate: true, force: true })
+  }
   const takeovers = ['wheel', 'touchstart', 'keydown', 'pointerdown'] as const
-  for (const name of takeovers) addEventListener(name, letGo, { passive: true })
+  for (const name of takeovers) addEventListener(name, takeOver, { passive: true })
 
   const [entry] = performance.getEntriesByType('navigation') as PerformanceNavigationTiming[]
   if (location.hash && entry?.type !== 'back_forward') {
     // The page is drawn after the browser looks for the section, so take it there now,
     // and keep it there until the fonts have settled.
     aim = find(location.hash)
+    opening = true
     go(false)
     void document.fonts.ready.then(land)
   }
 
   return {
-    moved: () => go(Boolean(lenis?.isScrolling)),
+    moved() {
+      if (opening) go(false)
+      // A trip that was cut short must not start again later.
+      else if (lenis?.isScrolling === 'smooth') go(true)
+      else letGo()
+    },
     stop() {
       document.removeEventListener('click', onClick)
-      for (const name of takeovers) removeEventListener(name, letGo)
+      for (const name of takeovers) removeEventListener(name, takeOver)
     },
   }
 }
