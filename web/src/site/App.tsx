@@ -40,7 +40,7 @@ const STORY = [
 
 const CHECKS = [
   {
-    title: 'Every row is accounted for',
+    title: 'Every row is counted',
     body: 'Postgres keeps its own count of the rows it writes. If Agent Undo’s record is even one row short, the change is cancelled.',
   },
   {
@@ -321,7 +321,7 @@ export function App() {
           <div>
             <Falling as="h2" className="rise" text="Try it on your computer" down={false} />
             <p>
-              You need Node 22 or newer. The demo has its own database, so there is nothing to set up, and nothing of
+              You need Node 22.18 or newer. The demo has its own database, so there is nothing to set up, and nothing of
               yours is touched.
             </p>
             <Copy text={COMMANDS.demo} label="the demo command" />
