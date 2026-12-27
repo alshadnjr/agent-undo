@@ -1,0 +1,22 @@
+# Dependencies and builds
+node_modules/
+dist/
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# Test output
+.pytest_cache/
+coverage/
+.coverage
+test-results/
+playwright-report/
+
+# Local settings and editor files
+.env
+.env.*
+!.env.example
+.DS_Store
+.idea/
+.vscode/
