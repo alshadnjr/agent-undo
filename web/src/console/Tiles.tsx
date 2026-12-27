@@ -9,7 +9,6 @@ export function Tiles({ total, status }: { total: number; status: Status }) {
   return (
     <div className={`tiles ${status}`} aria-hidden="true">
       {Array.from({ length: shown }, (_, i) => (
-        // biome-ignore lint/suspicious/noArrayIndexKey: identical tiles in a fixed order
         <i key={i} style={{ '--i': i } as CSSProperties} />
       ))}
     </div>

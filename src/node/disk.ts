@@ -19,7 +19,8 @@ export async function folder(root: string): Promise<Disk> {
       current = path.join(current, part)
       const info = await stat(current)
       if (!info) return
-      if (info.isSymbolicLink()) throw new UndoError('failed', `${relative} goes through a link, which Agent Undo does not follow.`)
+      if (info.isSymbolicLink())
+        throw new UndoError('failed', `${relative} goes through a link, which Agent Undo does not follow.`)
     }
   }
 

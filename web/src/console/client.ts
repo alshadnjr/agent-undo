@@ -23,13 +23,21 @@ export function withAction(actions: Action[], action: Action): Action[] {
   return at < 0 ? [action, ...actions] : actions.with(at, action)
 }
 
-const OFFLINE: Problem = { code: 'failed', message: "Can't reach Agent Undo. Check that it is still running in the terminal." }
+const OFFLINE: Problem = {
+  code: 'failed',
+  message: "Can't reach Agent Undo. Check that it is still running in the terminal.",
+}
 
 /** Talks to the server that this page came from. */
 export function serverClient(): Client {
   return {
     subscribe(listener) {
-      let snapshot: Snapshot = { actions: [], handles: { database: false, files: false }, untracked: [], connected: false }
+      let snapshot: Snapshot = {
+        actions: [],
+        handles: { database: false, files: false },
+        untracked: [],
+        connected: false,
+      }
       const update = (next: Partial<Snapshot>) => {
         snapshot = { ...snapshot, ...next }
         listener(snapshot)

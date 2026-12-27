@@ -3,8 +3,8 @@
   --ink: #0f2038;
   --red: #ff6038;
   --tile: #fff6e6;
-  --font: 'Gabarito Variable', 'Trebuchet MS', sans-serif;
-  --code: 'Spline Sans Mono Variable', ui-monospace, monospace;
+  --font: "Gabarito Variable", "Trebuchet MS", sans-serif;
+  --code: "Spline Sans Mono Variable", ui-monospace, monospace;
   --out: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 

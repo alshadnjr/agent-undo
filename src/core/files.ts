@@ -75,7 +75,9 @@ export class Files {
         ...(before && { before: await this.#keep(before) }),
         ...(after && { after: await this.#keep(after) }),
       })
-      const texts = [before, after].map((file) => (file && file.bytes.length <= LONGEST_SHOWN ? toText(file.bytes) : undefined))
+      const texts = [before, after].map((file) =>
+        file && file.bytes.length <= LONGEST_SHOWN ? toText(file.bytes) : undefined,
+      )
       files.push({
         path,
         op: before ? (after ? 'edit' : 'delete') : 'create',
@@ -140,7 +142,10 @@ export class Files {
     const paths = await this.#disk.list(from)
     if (!paths.length) throw new UndoError('failed', `There is no file at ${from}.`)
     if (paths.length > MOST_FILES) {
-      throw new UndoError('not-undoable', `This would touch ${paths.length} files. The limit is ${MOST_FILES} at a time.`)
+      throw new UndoError(
+        'not-undoable',
+        `This would touch ${paths.length} files. The limit is ${MOST_FILES} at a time.`,
+      )
     }
     const changes: { path: string; before?: StoredFile; after?: StoredFile }[] = []
     for (const path of paths) {

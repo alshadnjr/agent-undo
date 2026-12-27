@@ -136,7 +136,7 @@ function Detail({ action, actions, client }: { action: Action; actions: Action[]
   return (
     <motion.article className="detail" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }}>
       <header>
-        <h3>{action.automatic && status === 'applied' ? 'This was approved by your rule' : HEADLINE[status]}</h3>
+        <h2>{action.automatic && status === 'applied' ? 'This was approved by your rule' : HEADLINE[status]}</h2>
         {reason && (
           <p className="reason">
             It says: <q>{reason}</q>
@@ -153,7 +153,10 @@ function Detail({ action, actions, client }: { action: Action; actions: Action[]
 
       {preview && (
         <div className="outcome">
-          <Tiles total={preview.kind === 'drop' ? preview.tables.reduce((n, t) => n + t.rowCount, 0) : action.size} status={status} />
+          <Tiles
+            total={preview.kind === 'drop' ? preview.tables.reduce((n, t) => n + t.rowCount, 0) : action.size}
+            status={status}
+          />
           <p className="effect">{effect(action)}</p>
         </div>
       )}
@@ -207,7 +210,9 @@ function Detail({ action, actions, client }: { action: Action; actions: Action[]
             Undo this and the {later === 1 ? 'change' : `${later} changes`} after it
           </button>
         )}
-        {status === 'blocked' && <p className="aside">{action.note ? `You said: ${action.note}` : 'Nothing was changed.'}</p>}
+        {status === 'blocked' && (
+          <p className="aside">{action.note ? `You said: ${action.note}` : 'Nothing was changed.'}</p>
+        )}
         {status === 'refused' && <p className="aside">Nothing was changed.</p>}
       </div>
 

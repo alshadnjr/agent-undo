@@ -65,7 +65,16 @@ const HALF = Math.PI / 2
 /** Each letter is one stroke, about 8 wide and 10 tall, starting at its own left edge. */
 const LETTERS: { path: Point[]; width: number; count: number; closed?: boolean }[] = [
   { path: [[0, 0], [0, 6], ...arc(3.6, 6, 3.6, 4, Math.PI, 0), [7.2, 0]], width: 7.2, count: 37 },
-  { path: [[0, H], [0, 0], [7, H], [7, 0]], width: 7, count: 44 },
+  {
+    path: [
+      [0, H],
+      [0, 0],
+      [7, H],
+      [7, 0],
+    ],
+    width: 7,
+    count: 44,
+  },
   { path: [[0, H], [0, 0], [2.6, 0], ...arc(2.6, 5, 4.8, 5, -HALF, HALF), [0.8, H]], width: 7.4, count: 39 },
   { path: arc(4.1, 5, 4.1, 5, -HALF, Math.PI * 1.5), width: 8.2, count: 36, closed: true },
 ]
@@ -115,7 +124,9 @@ export function table({ customers, orders }: Rows, tall: boolean): Layout {
       path.push(...(right ? turn : turn.map(([x, tz]): Point => [-x, tz])))
     }
   }
-  line(path, doomed.length, 0).forEach((place, i) => (places[doomed[i]!] = place))
+  line(path, doomed.length, 0).forEach((place, i) => {
+    places[doomed[i]!] = place
+  })
 
   const across = tall ? 13 : 20
   const width = span + pitch
@@ -138,8 +149,22 @@ export function arrow(): Layout {
   const start = Math.PI * 0.62
   const land = Math.max(outer, body - outer) * GAP
   const head = (drop: number) => [
-    ...line([[-8, 4.4 + drop], [-13, -0.6 + drop]], wing, land + drop * 0.1),
-    ...line([[-8, 4.4 + drop], [-3, -0.6 + drop]], wing, land + drop * 0.1),
+    ...line(
+      [
+        [-8, 4.4 + drop],
+        [-13, -0.6 + drop],
+      ],
+      wing,
+      land + drop * 0.1,
+    ),
+    ...line(
+      [
+        [-8, 4.4 + drop],
+        [-3, -0.6 + drop],
+      ],
+      wing,
+      land + drop * 0.1,
+    ),
   ]
   return centred(
     layout([

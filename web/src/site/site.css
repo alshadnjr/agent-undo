@@ -1,0 +1,713 @@
+:root {
+  --pad: clamp(20px, 4vw, 72px);
+  --title: clamp(2.6rem, 6.6vw, 6.4rem);
+}
+html,
+body {
+  overflow-x: clip;
+}
+h1,
+h2 {
+  font-weight: 800;
+  line-height: 0.94;
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+}
+h2 {
+  font-size: var(--title);
+}
+h3 {
+  font-size: 1.5rem;
+  font-weight: 750;
+  line-height: 1.12;
+  letter-spacing: -0.02em;
+}
+section[id] {
+  scroll-margin-top: 0;
+}
+.skip {
+  position: fixed;
+  top: 10px;
+  left: 10px;
+  z-index: 30;
+  padding: 12px 18px;
+  border-radius: 9px;
+  background: var(--ink);
+  color: var(--tile);
+  transform: translateY(-200%);
+}
+.skip:focus {
+  transform: none;
+}
+
+/* The table that every scene is played on. It stays put while the page scrolls over it. */
+.table {
+  position: fixed;
+  inset: 0 0 auto;
+  height: 100lvh;
+  overflow: hidden;
+  background: var(--mint);
+}
+.table canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  transition: opacity 0.5s;
+}
+.table canvas.yes {
+  opacity: 1;
+}
+.table .still {
+  position: absolute;
+  bottom: 4%;
+  left: 5%;
+  width: 90%;
+  max-height: 50%;
+  object-fit: contain;
+}
+.spill {
+  position: absolute;
+  top: -50px;
+  left: -50px;
+  width: 100px;
+  height: 100px;
+  border-radius: 50%;
+  background: var(--red);
+  transform: scale(0);
+  will-change: transform;
+}
+main {
+  position: relative;
+}
+
+/* Letters that tip over like dominoes. */
+.word {
+  display: inline-block;
+  white-space: nowrap;
+}
+.letter {
+  display: inline-block;
+  transform-origin: 86% 82%;
+}
+.falling:not(.rise) .letter {
+  transition:
+    transform 0.5s cubic-bezier(0.34, 1.4, 0.64, 1),
+    opacity 0.3s;
+  transition-delay: calc(var(--i) * 22ms);
+}
+.falling.down .letter {
+  transform: rotate(76deg);
+  transition-timing-function: cubic-bezier(0.55, 0, 0.9, 0.5);
+}
+
+/* Navigation */
+.nav {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px var(--pad);
+  transition:
+    transform 0.45s var(--out),
+    color 0.25s;
+}
+.nav.away:not(:focus-within) {
+  transform: translateY(-110%);
+}
+.nav[data-on="ink"] {
+  color: var(--tile);
+}
+.nav a {
+  text-decoration: none;
+}
+.brand {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: 1.3125rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+.nav .wide {
+  display: flex;
+  align-items: center;
+  gap: clamp(18px, 2.4vw, 36px);
+  font-weight: 600;
+}
+.nav .wide a {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+}
+.nav .wide span,
+.tabs button {
+  background: linear-gradient(currentColor, currentColor) 100% 88% / 0 2px no-repeat;
+  transition: background-size 0.35s var(--out);
+}
+.tabs [aria-selected="true"] {
+  background-size: 100% 2px;
+  background-position-x: 0;
+}
+@media (hover: hover) {
+  .nav .wide a:hover span,
+  .tabs button:hover {
+    background-size: 100% 2px;
+    background-position-x: 0;
+  }
+}
+.menu,
+.sheet {
+  display: none;
+}
+
+/* Opening scene */
+.hero {
+  position: relative;
+  min-height: 100svh;
+  padding: 92px var(--pad) 0;
+  touch-action: manipulation;
+}
+.hero-copy {
+  display: grid;
+  grid-template-columns: 1.62fr 1fr;
+  gap: 28px clamp(32px, 5vw, 96px);
+  align-items: start;
+}
+.hero h1 {
+  font-size: clamp(2.9rem, 7.1vw, 7.6rem);
+}
+.hero-side {
+  max-width: 440px;
+  padding-top: 0.5rem;
+  justify-self: end;
+}
+.hero-side p {
+  font-size: 1.1875rem;
+  font-weight: 500;
+}
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 22px;
+}
+.magnetic {
+  display: inline-flex;
+}
+.push.big {
+  min-height: 54px;
+  font-size: 1.0625rem;
+}
+.magnetic .push {
+  min-width: 212px;
+}
+
+/* The story, told by scrolling */
+.story {
+  height: 560vh;
+}
+.scene {
+  position: sticky;
+  top: 0;
+  height: 100svh;
+  overflow: hidden;
+}
+.steps li {
+  position: absolute;
+  top: 50%;
+  left: var(--pad);
+  width: min(36vw, 560px);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+.steps li.now {
+  pointer-events: auto;
+}
+.steps h2 {
+  font-size: clamp(2.6rem, 5.4vw, 5.6rem);
+}
+/* The old step falls away quickly, and only then does the new one stand up. */
+.steps li:not(.now) .letter {
+  opacity: 0;
+  transition-duration: 0.22s, 0.16s;
+  transition-delay: 0s;
+}
+.steps li.now .letter {
+  transition-delay: calc(0.16s + var(--i) * 22ms);
+}
+.steps li.past .letter {
+  transform: rotate(-76deg);
+  transform-origin: 14% 82%;
+}
+.steps p,
+.steps pre {
+  margin-top: 22px;
+  font-size: 1.25rem;
+  font-weight: 500;
+  transition:
+    opacity 0.35s 0.26s,
+    transform 0.6s 0.26s var(--out);
+}
+.steps pre {
+  font-size: clamp(1rem, 1.35vw, 1.1875rem);
+  line-height: 1.55;
+}
+.steps li:not(.now) :is(p, pre) {
+  opacity: 0;
+  transform: translateY(24px);
+  transition-duration: 0.16s;
+  transition-delay: 0s;
+}
+.steps li.past :is(p, pre) {
+  transform: translateY(-24px);
+}
+.tally {
+  position: absolute;
+  right: var(--pad);
+  bottom: 28px;
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  font-weight: 600;
+}
+.tally strong {
+  display: flex;
+  font-size: clamp(3.5rem, 7vw, 6.5rem);
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.03em;
+}
+.wheel {
+  display: inline-block;
+  width: 0.62em;
+  height: 1em;
+  overflow: hidden;
+  text-align: center;
+}
+.wheel > span {
+  display: block;
+  transition: transform 0.35s var(--out);
+}
+.wheel i {
+  display: block;
+  height: 1em;
+  font-style: normal;
+}
+.progress {
+  position: absolute;
+  bottom: 40px;
+  left: var(--pad);
+  display: flex;
+  gap: 9px;
+}
+.progress i {
+  width: 9px;
+  height: 30px;
+  border-radius: 2.5px;
+  background: var(--ink);
+  transform: rotate(68deg) scale(0.8);
+  transform-origin: 100% 100%;
+  opacity: 0.4;
+  transition:
+    transform 0.5s cubic-bezier(0.34, 1.4, 0.64, 1),
+    opacity 0.3s;
+}
+.progress i.on {
+  transform: none;
+  opacity: 1;
+}
+
+/* Slabs that close over one scene and open onto the next */
+.wall {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  height: 70vh;
+  margin-top: -70vh;
+  pointer-events: none;
+}
+.wall i {
+  flex: 1;
+  margin-right: -1px;
+  transform-origin: 50% 100%;
+}
+.wall.ink i {
+  background: var(--ink);
+}
+.wall.tile i {
+  background: var(--tile);
+}
+.wall.opens {
+  margin: 0;
+  transform: scale(-1);
+}
+
+.try,
+.checks,
+.limits {
+  position: relative;
+  padding: clamp(90px, 13vh, 170px) var(--pad);
+}
+.try {
+  z-index: 1;
+  background: var(--ink);
+  color: var(--tile);
+}
+.intro {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr;
+  gap: 24px 64px;
+  align-items: end;
+}
+.intro p {
+  max-width: 46ch;
+  font-size: 1.1875rem;
+}
+.play {
+  margin-top: clamp(40px, 6vh, 72px);
+  border-block: 1px solid rgb(255 246 230 / 0.16);
+}
+.idle {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px 28px;
+  padding: clamp(40px, 8vh, 90px) 0;
+}
+.idle .push {
+  min-width: 206px;
+}
+.idle p {
+  max-width: 52ch;
+}
+.again {
+  min-height: 48px;
+  margin: 14px 22px;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+/* Each check is a domino that stands up as you reach it. */
+.checks,
+.limits {
+  background: var(--tile);
+}
+.checks h2 {
+  max-width: 10em;
+}
+.checks ul {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: clamp(14px, 1.6vw, 26px);
+  margin-top: clamp(40px, 7vh, 80px);
+  perspective: 1300px;
+}
+.check {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 36px;
+  min-height: clamp(400px, 40vw, 580px);
+  padding: clamp(24px, 2.4vw, 38px);
+  border-radius: 18px;
+  background: var(--mint);
+  transform-origin: 50% 100%;
+}
+.check:nth-child(2) {
+  background: var(--ink);
+  color: var(--tile);
+}
+.check:nth-child(3) {
+  background: var(--red);
+}
+.check h3 {
+  font-size: clamp(1.625rem, 2.5vw, 2.375rem);
+  line-height: 1.02;
+}
+.check p {
+  margin-top: 14px;
+  font-size: 1.0938rem;
+}
+.check > div {
+  min-height: 54%;
+  padding-top: 24px;
+  border-top: 2px solid currentColor;
+}
+.pips {
+  width: clamp(110px, 11vw, 170px);
+  fill: currentColor;
+  overflow: visible;
+}
+.pips circle {
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: transform 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+@media (hover: hover) {
+  .check:hover .pips circle {
+    transform: scale(1.35);
+  }
+}
+
+.limits {
+  padding-top: 0;
+}
+.limits > div {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 48px clamp(28px, 4vw, 72px);
+  margin-top: clamp(40px, 7vh, 80px);
+}
+.limits li {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid rgb(15 32 56 / 0.25);
+}
+
+/* Closing scene */
+.install {
+  min-height: 100vh;
+  padding: clamp(40px, 8vh, 90px) var(--pad) clamp(90px, 14vh, 170px);
+  touch-action: manipulation;
+}
+.install > div {
+  width: min(56%, 720px);
+}
+.install p {
+  max-width: 52ch;
+  margin-top: 18px;
+  font-size: 1.125rem;
+  font-weight: 500;
+}
+.install h3 {
+  margin-top: 52px;
+}
+.install h3 + p {
+  margin-top: 8px;
+}
+.copy {
+  display: flex;
+  align-items: stretch;
+  gap: 10px;
+  margin-top: 14px;
+}
+.copy pre {
+  flex: 1;
+  min-width: 0;
+  padding: 14px 18px;
+  border-radius: 9px;
+  background: var(--tile);
+  font-size: 0.9375rem;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.copy .push {
+  min-width: 104px;
+}
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 24px;
+  margin-top: 10px;
+}
+.tabs button {
+  min-height: 44px;
+  font-weight: 600;
+}
+[role="tabpanel"] p {
+  margin-top: 6px;
+}
+
+footer {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px 32px;
+  padding: 26px var(--pad);
+  background: var(--ink);
+  color: var(--tile);
+}
+footer a {
+  display: inline-block;
+  padding: 10px 0;
+}
+footer p {
+  padding: 10px 0;
+}
+footer p a {
+  padding: 0;
+}
+
+@media (max-width: 1000px) {
+  .hero-copy,
+  .intro {
+    grid-template-columns: 1fr;
+  }
+  .hero-side {
+    justify-self: start;
+    max-width: 560px;
+    padding: 0;
+  }
+  .check {
+    min-height: 420px;
+  }
+}
+
+@media (max-width: 760px) {
+  .nav .wide {
+    display: none;
+  }
+  .menu {
+    position: relative;
+    z-index: 1;
+    display: block;
+    min-height: 44px;
+    padding: 0 4px;
+    font-weight: 650;
+  }
+  .sheet {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 6px;
+    height: 100dvh;
+    padding: 80px var(--pad) 40px;
+    background: var(--ink);
+    perspective: 700px;
+  }
+  .sheet a {
+    padding: 6px 0;
+    font-size: 2.75rem;
+    font-weight: 800;
+    line-height: 1.1;
+    letter-spacing: -0.03em;
+    transform-origin: 50% 100%;
+  }
+  .hero {
+    padding-top: 76px;
+  }
+  .hero-copy {
+    gap: 16px;
+  }
+  .hero h1 {
+    font-size: clamp(2.7rem, 13vw, 4.6rem);
+  }
+  .hero-side p {
+    font-size: 1.0625rem;
+    line-height: 1.4;
+  }
+  .buttons {
+    margin-top: 16px;
+    gap: 10px;
+  }
+  .push.big {
+    min-height: 50px;
+    padding: 0 1em;
+    font-size: 1rem;
+  }
+  .magnetic .push {
+    min-width: 0;
+  }
+  .buttons .long {
+    display: none;
+  }
+
+  .steps li {
+    top: auto;
+    bottom: 112px;
+    width: calc(100% - 2 * var(--pad));
+    min-height: 236px;
+    transform: none;
+  }
+  .steps h2 {
+    font-size: clamp(2.4rem, 11.5vw, 4rem);
+  }
+  .steps p,
+  .steps pre {
+    margin-top: 14px;
+    font-size: 1.0938rem;
+    line-height: 1.42;
+  }
+  .steps pre {
+    font-size: 0.9375rem;
+  }
+  .tally {
+    bottom: 22px;
+    gap: 10px;
+  }
+  .tally strong {
+    font-size: 3.25rem;
+  }
+  .progress {
+    bottom: 32px;
+  }
+
+  .play {
+    margin-inline: calc(var(--pad) * -1);
+  }
+  .idle {
+    padding-inline: var(--pad);
+  }
+  .checks ul,
+  .limits > div {
+    grid-template-columns: 1fr;
+  }
+  .check {
+    min-height: 340px;
+  }
+  .install {
+    padding-top: 44vh;
+  }
+  .install > div {
+    width: 100%;
+  }
+  .copy {
+    flex-direction: column;
+  }
+}
+
+@media (max-width: 760px) and (max-height: 700px) {
+  .hero {
+    padding-top: 62px;
+  }
+  .hero h1 {
+    font-size: clamp(2.1rem, 11vw, 3rem);
+  }
+  .hero-copy {
+    gap: 10px;
+  }
+  .hero-side p {
+    font-size: 1rem;
+    line-height: 1.32;
+  }
+  .steps li {
+    bottom: 84px;
+    min-height: 214px;
+  }
+  .steps h2 {
+    font-size: clamp(1.9rem, 10vw, 2.6rem);
+  }
+  .steps p,
+  .steps pre {
+    margin-top: 8px;
+    font-size: 1rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .falling.down .letter,
+  .steps li:not(.now) .letter {
+    transform: none;
+  }
+}

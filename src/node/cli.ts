@@ -65,7 +65,9 @@ async function main(): Promise<void> {
   if (command === 'demo') {
     const { undo, close } = await openDemo()
     const running = await listen(undo, port)
-    console.log(`\n  A pretend agent is about to make some mistakes in a made-up shop.\n\n  Watch it here:  ${running.url}\n\n  Press Ctrl+C to stop.\n`)
+    console.log(
+      `\n  A pretend agent is about to make some mistakes in a made-up shop.\n\n  Watch it here:  ${running.url}\n\n  Press Ctrl+C to stop.\n`,
+    )
     stopWith(running, close)
     await playAgent(undo)
     return
@@ -75,7 +77,10 @@ async function main(): Promise<void> {
   const history = path.resolve(values.history)
   if (command === 'start') {
     if (!url && !values.folder) {
-      throw new UndoError('failed', 'Tell it what to look after, with --database, --folder, or both. To try it first, run agent-undo demo.')
+      throw new UndoError(
+        'failed',
+        'Tell it what to look after, with --database, --folder, or both. To try it first, run agent-undo demo.',
+      )
     }
     const { undo, close } = await open(history, url, values.folder, {
       autoApprove: whole('auto-approve', values['auto-approve']),
@@ -94,7 +99,9 @@ async function main(): Promise<void> {
   Claude Code:     claude mcp add --transport http agent-undo ${running.mcp}
 `)
     if (undo.untracked.length) {
-      console.log(`  Changes to these tables will be refused, because they have no primary key\n  or belong to another user: ${undo.untracked.join(', ')}\n`)
+      console.log(
+        `  Changes to these tables will be refused, because they have no primary key\n  or belong to another user: ${undo.untracked.join(', ')}\n`,
+      )
     }
     stopWith(running, close)
     return
@@ -102,11 +109,16 @@ async function main(): Promise<void> {
 
   if (command === 'clean') {
     const days = whole('older-than', values['older-than'])
-    if (days === undefined) throw new UndoError('failed', 'Say how much to keep, for example: agent-undo clean --older-than 30')
+    if (days === undefined)
+      throw new UndoError('failed', 'Say how much to keep, for example: agent-undo clean --older-than 30')
     const { undo, close } = await open(history, url, values.folder ?? '.')
     try {
       const old = undo.list().some((action) => action.request.kind === 'sql')
-      if (old && !url) throw new UndoError('failed', 'This history includes database changes. Add --database so they can be deleted there too.')
+      if (old && !url)
+        throw new UndoError(
+          'failed',
+          'This history includes database changes. Add --database so they can be deleted there too.',
+        )
       const count = await undo.forgetBefore(new Date(Date.now() - days * 86_400_000))
       console.log(`Deleted ${count} ${count === 1 ? 'change' : 'changes'} from the history.`)
     } finally {

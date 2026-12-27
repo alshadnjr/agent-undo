@@ -19,7 +19,11 @@ export function effect({ preview, status }: Action): string {
     return `${did ? 'Dropped' : 'Drops'} ${preview.tables.map((t) => t.table).join(', ')}, with ${count(rows, 'row')} in it`
   }
   if (preview.kind === 'files') {
-    const ops = { create: did ? 'Created' : 'Creates', edit: did ? 'Edited' : 'Edits', delete: did ? 'Deleted' : 'Deletes' }
+    const ops = {
+      create: did ? 'Created' : 'Creates',
+      edit: did ? 'Edited' : 'Edits',
+      delete: did ? 'Deleted' : 'Deletes',
+    }
     const moved = preview.files.some((f) => f.op === 'create') && preview.files.some((f) => f.op === 'delete')
     if (moved) return `${did ? 'Moved' : 'Moves'} ${count(preview.files.length / 2, 'file')}`
     return `${ops[preview.files[0]!.op]} ${count(preview.files.length, 'file')}`
@@ -27,7 +31,11 @@ export function effect({ preview, status }: Action): string {
   const parts = (['deleted', 'updated', 'inserted'] as const).flatMap((op) => {
     const found = preview.tables.filter((table) => table[op])
     if (!found.length) return []
-    const verb = { deleted: did ? 'deleted' : 'deletes', updated: did ? 'changed' : 'changes', inserted: did ? 'added' : 'adds' }[op]
+    const verb = {
+      deleted: did ? 'deleted' : 'deletes',
+      updated: did ? 'changed' : 'changes',
+      inserted: did ? 'added' : 'adds',
+    }[op]
     return `${verb} ${found.map((t) => `${t[op].toLocaleString('en')} in ${t.table}`).join(' and ')}`
   })
   const text = parts.join(', ')

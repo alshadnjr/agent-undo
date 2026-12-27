@@ -119,7 +119,10 @@ export class World {
     shape.setAttribute('mark', this.#marks)
     shape.setAttribute(
       'spots',
-      new InstancedBufferAttribute(Float32Array.from({ length: COUNT * 2 }, (_, i) => ((i * 7 + (i >> 2)) % 6) + 1), 2),
+      new InstancedBufferAttribute(
+        Float32Array.from({ length: COUNT * 2 }, (_, i) => ((i * 7 + (i >> 2)) % 6) + 1),
+        2,
+      ),
     )
     this.#tiles = new InstancedMesh(shape, tileMaterial(look), COUNT)
     this.#tiles.castShadow = true
@@ -161,31 +164,55 @@ export class World {
     this.#pointer.set(Infinity, 0, 0)
   }
 
-  /** The domino under a point on the screen, if there is one. */
-  pick(x: number, y: number): number | undefined {
-    this.#tiles.computeBoundingSphere()
-    return this.#ray(x, y).intersectObject(this.#tiles)[0]?.instanceId
+  /** The domino at a point on the screen, if there is one close enough to push. */
+  pick(shot: number, x: number, y: number): number | undefined {
+    const hit = this.#ray(x, y).ray.intersectPlane(new Plane(new Vector3(0, 1, 0), -DOMINO.height / 2), new Vector3())
+    if (!hit) return undefined
+    let best: number | undefined
+    let least = 1.1
+    this.#shots[shot]!.layout.places.forEach((place, i) => {
+      const distance = Math.hypot(place.x - hit.x, place.z - hit.z)
+      if (distance < least) [best, least] = [i, distance]
+    })
+    return best
+  }
+
+  /** Where a domino is on the screen, in pixels. */
+  locate(shot: number, index: number): [number, number] {
+    const { x, z } = this.#shots[shot]!.layout.places[index]!
+    const point = new Vector3(x, 0, z).project(this.#camera)
+    return [((point.x + 1) / 2) * this.#size.x, ((1 - point.y) / 2) * this.#size.y]
   }
 
   /** Starts the next fall from this domino, spreading both ways along its line. */
   pushFrom(shot: number, index: number): void {
-    const { places } = this.#shots[shot]!.layout
-    const centre = places[index]!
-    const order = places.map((p, i) => ({ i, distance: Math.hypot(p.x - centre.x, p.z - centre.z) }))
-    for (const { i, distance } of order) {
-      const place = places[i]!
-      const away = Math.cos(place.turn) * (place.x - centre.x) + Math.sin(place.turn) * (place.z - centre.z)
-      if (away < -0.01) place.turn += Math.PI
-      place.delay = distance * 0.085
-      place.last = false
-    }
-    this.#shots[shot]!.layout.duration = Math.max(...places.map((p) => p.delay)) + FALL_TIME
+    const { layout } = this.#shots[shot]!
+    const centre = layout.places[index]!
+    layout.places = layout.places.map((place) => {
+      const [dx, dz] = [place.x - centre.x, place.z - centre.z]
+      const towards = Math.cos(place.turn) * dx + Math.sin(place.turn) * dz < -0.01
+      return {
+        ...place,
+        // A domino looks the same from behind, so it can be turned to fall the other way.
+        turn: towards ? place.turn + Math.PI : place.turn,
+        delay: Math.hypot(dx, dz) * 0.085,
+        last: false,
+      }
+    })
+    layout.duration = Math.max(...layout.places.map((place) => place.delay)) + FALL_TIME
   }
 
   /** Draws a frame, if anything has changed. Returns false if there was nothing to do. */
   render(delta: number): boolean {
     this.#lean(delta)
-    const state = [this.view, this.marking, ...this.clocks, this.settled ? 0 : performance.now(), ...this.#size, this.#ratio].join()
+    const state = [
+      this.view,
+      this.marking,
+      ...this.clocks,
+      this.settled ? 0 : performance.now(),
+      ...this.#size,
+      this.#ratio,
+    ].join()
     if (state === this.#drawn) return false
     this.#drawn = state
     const started = performance.now()
@@ -271,7 +298,12 @@ export class World {
       this.#tiles.setMatrixAt(i, matrix.compose(position, turn, one))
 
       const inTable = from === 1 ? 1 - own : to === 1 ? own : 0
-      this.#marks.setX(i, this.#marked.has(i) ? clamp(this.marking * 2 - ((b.delay === Infinity ? 0 : a.delay) % 2.2) * 0.45) * inTable : 0)
+      this.#marks.setX(
+        i,
+        this.#marked.has(i)
+          ? clamp(this.marking * 2 - ((b.delay === Infinity ? 0 : a.delay) % 2.2) * 0.45) * inTable
+          : 0,
+      )
     }
     this.#tiles.instanceMatrix.needsUpdate = true
     this.#marks.needsUpdate = true
@@ -296,7 +328,12 @@ export class World {
     this.#aim(mix(a.round, b.round, part), mix(a.up, b.up, part), mix(fa.distance, fb.distance, part), target)
     const { x: width, y: height } = this.#size
     this.#camera.setViewOffset(
-      width, height, mix(fa.shift.x, fb.shift.x, part) * width, mix(fa.shift.y, fb.shift.y, part) * height, width, height,
+      width,
+      height,
+      mix(fa.shift.x, fb.shift.x, part) * width,
+      mix(fa.shift.y, fb.shift.y, part) * height,
+      width,
+      height,
     )
     this.#light(target, Math.max(16, mix(reach(a.layout), reach(b.layout), part) + 4))
   }

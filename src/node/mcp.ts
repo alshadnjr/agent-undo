@@ -158,7 +158,9 @@ function summary({ preview, size }: Action): string {
 
 function table({ names, rows, more }: Columns): string {
   if (!rows.length) return 'No rows.'
-  const lines = [names, ...rows.map((row) => names.map((name) => row[name] ?? null))].map((line) => JSON.stringify(line))
+  const lines = [names, ...rows.map((row) => names.map((name) => row[name] ?? null))].map((line) =>
+    JSON.stringify(line),
+  )
   if (more) lines.push(`Only the first ${rows.length} rows are shown.`)
   return lines.join('\n')
 }

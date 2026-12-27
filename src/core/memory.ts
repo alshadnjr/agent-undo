@@ -1,6 +1,6 @@
 import type { Disk, StoredFile } from './files.ts'
-import type { Saved, Store } from './undo.ts'
 import { UndoError } from './types.ts'
+import type { Saved, Store } from './undo.ts'
 
 /** Keeps the history in memory. For the browser and for tests. */
 export function memoryStore(): Store {
@@ -9,7 +9,9 @@ export function memoryStore(): Store {
   return {
     load: async () => structuredClone([...actions.values()]),
     save: async (saved) => void actions.set(saved.action.id, structuredClone(saved)),
-    forget: async (ids) => ids.forEach((id) => actions.delete(id)),
+    forget: async (ids) => {
+      for (const id of ids) actions.delete(id)
+    },
     put: async (hash, bytes) => void blobs.set(hash, bytes),
     get: async (hash) => blobs.get(hash),
   }

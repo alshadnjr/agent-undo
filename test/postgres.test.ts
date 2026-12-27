@@ -87,7 +87,10 @@ async function roundTrip(sql: string): Promise<Action> {
 describe('reading', () => {
   test('goes straight through and leaves no action behind', async () => {
     const outcome = await undo.propose({ kind: 'sql', sql: 'select id, email from customers order by id limit 1' })
-    assert.deepEqual(outcome, { status: 'read', result: { names: ['id', 'email'], rows: [{ id: '1', email: 'ada@example.com' }], more: false } })
+    assert.deepEqual(outcome, {
+      status: 'read',
+      result: { names: ['id', 'email'], rows: [{ id: '1', email: 'ada@example.com' }], more: false },
+    })
     assert.equal(undo.list().length, 0)
   })
 
@@ -113,7 +116,10 @@ describe('reading', () => {
   })
 
   test('passes on the error for a mistake, without bothering anyone', async () => {
-    await assert.rejects(undo.propose({ kind: 'sql', sql: 'select * from nowhere' }), /relation "nowhere" does not exist/)
+    await assert.rejects(
+      undo.propose({ kind: 'sql', sql: 'select * from nowhere' }),
+      /relation "nowhere" does not exist/,
+    )
     await assert.rejects(undo.propose({ kind: 'sql', sql: 'delete from nowhere' }), /relation "nowhere" does not exist/)
     await assert.rejects(undo.propose({ kind: 'sql', sql: '  -- nothing here' }), /no SQL statement/)
     assert.equal(undo.list().length, 0)
@@ -137,7 +143,10 @@ describe('previewing', () => {
   test('keeps numbers exact', async () => {
     const action = await propose('update orders set total = total + 0.10 where id = 9007199254740993')
     const change = rows(action.preview)[0]?.rows[0]
-    assert.deepEqual([change?.before?.id, change?.before?.total, change?.after?.total], ['9007199254740993', '20.10', '20.20'])
+    assert.deepEqual(
+      [change?.before?.id, change?.before?.total, change?.after?.total],
+      ['9007199254740993', '20.10', '20.20'],
+    )
   })
 
   test('names the columns that differ on every run, and still approves them', async () => {
@@ -199,7 +208,10 @@ describe('approving', () => {
   test('can only be decided once', async () => {
     const action = await propose('delete from notes')
     const results = await Promise.allSettled([undo.approve(action.id), undo.approve(action.id), undo.block(action.id)])
-    assert.deepEqual(results.map((r) => r.status), ['fulfilled', 'rejected', 'rejected'])
+    assert.deepEqual(
+      results.map((r) => r.status),
+      ['fulfilled', 'rejected', 'rejected'],
+    )
   })
 })
 
@@ -275,7 +287,10 @@ describe('undoing', () => {
       create trigger off before update on customers for each row execute function stamp();
       alter table customers disable trigger off`)
     await roundTrip("update customers set plan = 'team'")
-    const modes = await undo.propose({ kind: 'sql', sql: "select tgname, tgenabled from pg_trigger where tgname in ('stamp', 'off') order by 1" })
+    const modes = await undo.propose({
+      kind: 'sql',
+      sql: "select tgname, tgenabled from pg_trigger where tgname in ('stamp', 'off') order by 1",
+    })
     assert.deepEqual('result' in modes && modes.result?.rows.map((r) => r.tgenabled), ['D', 'O'])
   })
 
@@ -372,7 +387,10 @@ describe('dropping tables', () => {
     const start = await db.dump('notes')
     const action = await propose('DROP TABLE notes;')
     assert.equal(action.preview?.kind, 'drop')
-    assert.deepEqual(action.preview.tables.map((t) => [t.table, t.rowCount, t.rows.length]), [['notes', 2, 2]])
+    assert.deepEqual(
+      action.preview.tables.map((t) => [t.table, t.rowCount, t.rows.length]),
+      [['notes', 2, 2]],
+    )
     await undo.approve(action.id)
     await assert.rejects(db.dump('notes'), /does not exist/)
     await undo.undo(action.id)
@@ -415,7 +433,7 @@ describe('refusing', () => {
     await refused('truncate notes', /Use DELETE without a WHERE/)
     await refused('alter table notes add x int', /can't undo ALTER/)
     await refused('/* hi /* nested */ */ -- x\n vacuum', /can't undo VACUUM/)
-    await refused("do $$ begin delete from notes; end $$", /can't undo DO/)
+    await refused('do $$ begin delete from notes; end $$', /can't undo DO/)
     await refused('commit', /no transaction to commit/)
     await refused("copy notes to program 'true'", /can't undo COPY/)
   })
@@ -426,7 +444,9 @@ describe('refusing', () => {
   })
 
   test('a change to the structure that a function tries to slip in', async () => {
-    await db.exec(`create function sly() returns int language plpgsql as $$ begin create table t (i int); return 1; end $$`)
+    await db.exec(
+      `create function sly() returns int language plpgsql as $$ begin create table t (i int); return 1; end $$`,
+    )
     await refused('select sly()', /changes the structure/)
   })
 
@@ -489,9 +509,15 @@ describe('surviving a crash', () => {
     const dropped = await run('drop table notes')
     const kept = await propose('delete from orders')
     assert.equal(await undo.forgetBefore(new Date(Date.now() + 1000)), 1)
-    assert.deepEqual(undo.list().map((a) => a.id), [kept.id])
+    assert.deepEqual(
+      undo.list().map((a) => a.id),
+      [kept.id],
+    )
     assert.throws(() => undo.get(dropped.id))
-    const left = await undo.propose({ kind: 'sql', sql: "select count(*) as n from pg_class c where c.relnamespace = 'agent_undo_trash'::regnamespace and relkind = 'r'" })
+    const left = await undo.propose({
+      kind: 'sql',
+      sql: "select count(*) as n from pg_class c where c.relnamespace = 'agent_undo_trash'::regnamespace and relkind = 'r'",
+    })
     assert.equal('result' in left && left.result?.rows[0]?.n, '0')
   })
 })

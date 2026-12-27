@@ -1,8 +1,50 @@
 {
   "name": "agent-undo",
   "version": "0.1.0",
-  "private": true,
+  "description": "An undo button for AI agents: preview, approve and undo what they do to Postgres and files.",
+  "keywords": [
+    "ai-agents",
+    "mcp",
+    "postgres",
+    "undo",
+    "rollback",
+    "human-in-the-loop",
+    "ai-safety"
+  ],
+  "homepage": "https://alshadnjr.github.io/agent-undo/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/alshadnjr/agent-undo.git"
+  },
+  "bugs": "https://github.com/alshadnjr/agent-undo/issues",
+  "license": "MIT",
+  "author": "Alshadh",
   "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "bin": {
+    "agent-undo": "dist/node/cli.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc && vite build -c vite.console.config.ts",
+    "prepare": "npm run build",
+    "site": "vite build",
+    "dev": "vite",
+    "check": "tsc --noEmit && tsc -p web && biome check .",
+    "test": "node --test test/*.test.ts",
+    "test:browser": "playwright test",
+    "record": "node scripts/record.ts"
+  },
   "dependencies": {
     "@electric-sql/pglite": "^0.6.4",
     "@modelcontextprotocol/sdk": "^1.32.3",
@@ -11,10 +53,8 @@
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
-    "@fontsource-variable/familjen-grotesk": "^6.0.1",
+    "@biomejs/biome": "^2.6.12",
     "@fontsource-variable/gabarito": "^6.0.0",
-    "@fontsource-variable/geologica": "^6.0.1",
-    "@fontsource-variable/rethink-sans": "^6.0.0",
     "@fontsource-variable/spline-sans-mono": "^6.0.1",
     "@playwright/test": "^1.66.1",
     "@types/node": "^22.20.8",

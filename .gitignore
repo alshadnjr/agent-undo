@@ -1,6 +1,8 @@
 # Dependencies and builds
 node_modules/
-dist/
+/dist/
+.agent-undo/
+/site/
 .venv/
 __pycache__/
 *.py[cod]

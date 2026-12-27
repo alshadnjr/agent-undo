@@ -49,7 +49,10 @@ export async function serve({ undo, assets, version, port = 4280, patience }: Se
     handle(request, response).catch((error) => {
       if (error instanceof UndoError) return json(response, 409, { problem: error.problem })
       console.error(error)
-      if (!response.headersSent) json(response, 500, { problem: { code: 'failed', message: 'Something went wrong. The terminal has the details.' } })
+      if (!response.headersSent)
+        json(response, 500, {
+          problem: { code: 'failed', message: 'Something went wrong. The terminal has the details.' },
+        })
       else response.end()
     })
   })
@@ -65,7 +68,8 @@ export async function serve({ undo, assets, version, port = 4280, patience }: Se
     const url = new URL(request.url ?? '/', 'http://localhost')
     if (url.pathname === '/mcp') return agent(request, response)
     if (url.pathname.startsWith('/api/')) {
-      if (!allowed(request)) return json(response, 401, { problem: { code: 'failed', message: 'Open the link from the terminal again.' } })
+      if (!allowed(request))
+        return json(response, 401, { problem: { code: 'failed', message: 'Open the link from the terminal again.' } })
       return api(request, response, url.pathname)
     }
     if (request.method !== 'GET' && request.method !== 'HEAD') return void response.writeHead(405).end()
@@ -111,7 +115,11 @@ export async function serve({ undo, assets, version, port = 4280, patience }: Se
   }
 
   function events(response: ServerResponse): void {
-    response.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive' })
+    response.writeHead(200, {
+      'Content-Type': 'text/event-stream',
+      'Cache-Control': 'no-store',
+      Connection: 'keep-alive',
+    })
     const send = (name: string, data: unknown) => response.write(`event: ${name}\ndata: ${JSON.stringify(data)}\n\n`)
     send('start', { actions: undo.list(), handles: undo.handles, untracked: undo.untracked, mcp: address('/mcp') })
     const stop = undo.onChange((action) => send('action', action))

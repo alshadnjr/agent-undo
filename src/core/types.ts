@@ -95,8 +95,7 @@ export interface Columns {
 /** What an agent gets back. */
 export type Outcome =
   /** Nothing would change, so there is nothing to approve. */
-  | { status: 'read'; result: Columns }
-  | { status: Status; action: Action; result?: Columns }
+  { status: 'read'; result: Columns } | { status: Status; action: Action; result?: Columns }
 
 /** Thrown when a change is turned down for a reason a person or an agent can act on. */
 export class UndoError extends Error {

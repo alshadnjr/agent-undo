@@ -4,15 +4,18 @@ import { useEffect, useMemo, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import '../shared/base.css'
 import './page.css'
+import { Console } from './Console.tsx'
 import type { Snapshot } from './client.ts'
 import { serverClient } from './client.ts'
-import { Console } from './Console.tsx'
 import { count } from './words.ts'
 
 function Page() {
   const client = useMemo(serverClient, [])
   const [waiting, setWaiting] = useState(0)
-  useEffect(() => client.subscribe(({ actions }) => setWaiting(actions.filter((a) => a.status === 'pending').length)), [client])
+  useEffect(
+    () => client.subscribe(({ actions }) => setWaiting(actions.filter((a) => a.status === 'pending').length)),
+    [client],
+  )
   useEffect(() => {
     document.title = waiting ? `(${waiting}) Agent Undo` : 'Agent Undo'
   }, [waiting])

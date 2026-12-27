@@ -6,8 +6,8 @@ import path from 'node:path'
 import { after, before, describe, test } from 'node:test'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
-import type { Action, AgentUndo } from '../src/core/index.ts'
 import { playAgent } from '../src/core/demo.ts'
+import type { Action, AgentUndo } from '../src/core/index.ts'
 import { openDemo } from '../src/node/demo.ts'
 import type { Running } from '../src/node/server.ts'
 import { serve } from '../src/node/server.ts'
@@ -62,7 +62,13 @@ describe('the tools an agent gets', () => {
   test('never include a way to approve or undo', async () => {
     const { tools } = await agent.listTools()
     assert.deepEqual(tools.map((tool) => tool.name).sort(), [
-      'check_change', 'delete_file', 'list_files', 'move_file', 'read_file', 'run_sql', 'write_file',
+      'check_change',
+      'delete_file',
+      'list_files',
+      'move_file',
+      'read_file',
+      'run_sql',
+      'write_file',
     ])
   })
 
@@ -73,7 +79,10 @@ describe('the tools an agent gets', () => {
   })
 
   test('report mistakes as errors', async () => {
-    assert.deepEqual(await call('run_sql', { sql: 'selec 1' }), { text: '"SELEC" is not an SQL command.', isError: true })
+    assert.deepEqual(await call('run_sql', { sql: 'selec 1' }), {
+      text: '"SELEC" is not an SQL command.',
+      isError: true,
+    })
     const missing = await call('run_sql', { sql: 'select * from nope' })
     assert.deepEqual([missing.isError, /does not exist/.test(missing.text)], [true, true])
     assert.equal((await call('read_file', { path: '../../etc/passwd' })).isError, true)
@@ -124,7 +133,10 @@ describe('the console', () => {
   test('explains a conflict', async () => {
     const response = await decide(newest().id, 'approve')
     assert.equal(response.status, 409)
-    assert.match(((await response.json()) as { problem: { message: string } }).problem.message, /is blocked, not pending/)
+    assert.match(
+      ((await response.json()) as { problem: { message: string } }).problem.message,
+      /is blocked, not pending/,
+    )
     assert.equal((await decide('nope', 'undo')).status, 409)
     assert.equal((await decide(newest().id, 'explode')).status, 404)
   })
@@ -153,7 +165,9 @@ describe('keeping others out', () => {
     assert.equal((await decide(newest().id, 'approve', {}, { 'content-type': 'text/plain' })).status, 405)
     const status = await new Promise((resolve) => {
       const { port } = new URL(base)
-      rawRequest({ port, host: '127.0.0.1', path: '/mcp', method: 'POST', headers: { host: 'evil.example' } }, (r) => resolve(r.statusCode)).end()
+      rawRequest({ port, host: '127.0.0.1', path: '/mcp', method: 'POST', headers: { host: 'evil.example' } }, (r) =>
+        resolve(r.statusCode),
+      ).end()
     })
     assert.equal(status, 421)
   })
@@ -168,7 +182,10 @@ test('the demo plays from start to end', async () => {
   await playing
   stop()
   const actions = demo.undo.list()
-  assert.deepEqual(actions.map((action) => action.status), ['applied', 'applied', 'applied', 'applied'])
+  assert.deepEqual(
+    actions.map((action) => action.status),
+    ['applied', 'applied', 'applied', 'applied'],
+  )
   await demo.undo.undoBackTo(actions.at(-1)!.id)
   assert.ok(demo.undo.list().every((action) => action.status === 'undone'))
   await demo.close()

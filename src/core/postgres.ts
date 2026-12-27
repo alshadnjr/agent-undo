@@ -198,7 +198,8 @@ export class Postgres {
         const [trash] = await select(connection, "select to_regnamespace('agent_undo_trash')::text as found")
         for (const row of trash?.found ? dropped : []) {
           for (const table of JSON.parse(row.dropped!) as Trashed[]) {
-            if (table.trash) await connection.query(`drop table if exists ${qualified('agent_undo_trash', table.trash)}`)
+            if (table.trash)
+              await connection.query(`drop table if exists ${qualified('agent_undo_trash', table.trash)}`)
           }
         }
         await connection.query('delete from agent_undo.change where run = any($1::text[])', [runs])
@@ -351,7 +352,13 @@ export class Postgres {
     await transaction(connection, WRITE, async (finish) => {
       await this.#limits(connection)
       // The same settings the trigger uses, so that rows compare as equal.
-      for (const setting of ["timezone = 'UTC'", "datestyle = 'ISO, YMD'", "intervalstyle = 'postgres'", "bytea_output = 'hex'", 'extra_float_digits = 1']) {
+      for (const setting of [
+        "timezone = 'UTC'",
+        "datestyle = 'ISO, YMD'",
+        "intervalstyle = 'postgres'",
+        "bytea_output = 'hex'",
+        'extra_float_digits = 1',
+      ]) {
         await connection.query(`set local ${setting}`)
       }
       const tables = await inOrder(connection, byTable(changes))
@@ -413,7 +420,13 @@ export class Postgres {
   }
 
   /** Moves the tables out of the way instead of dropping them, indexes and all. */
-  async #applyDrop(connection: Connection, sql: string, statement: Drop, expected: string, run: string): Promise<Applied> {
+  async #applyDrop(
+    connection: Connection,
+    sql: string,
+    statement: Drop,
+    expected: string,
+    run: string,
+  ): Promise<Applied> {
     return transaction(connection, WRITE, async (finish) => {
       await this.#limits(connection)
       const found = await this.#droppable(connection, statement)
@@ -444,15 +457,21 @@ export class Postgres {
       for (const { schema, name, trash, back } of tables) {
         if (back) {
           // Reversing an undo: the table goes back in the trash.
-          const [table] = await select(connection, 'select to_regclass($1)::oid::text as relation', [qualified(schema, name)])
-          if (!table?.relation) throw new UndoError('changed-since', `The table ${readable(schema, name)} no longer exists.`)
+          const [table] = await select(connection, 'select to_regclass($1)::oid::text as relation', [
+            qualified(schema, name),
+          ])
+          if (!table?.relation)
+            throw new UndoError('changed-since', `The table ${readable(schema, name)} no longer exists.`)
           await move(connection, schema, name, 'agent_undo_trash', back)
           reversed.push({ schema, name, trash: back })
           continue
         }
         const [taken] = await select(connection, 'select to_regclass($1)::text as found', [qualified(schema, name)])
         if (taken?.found) {
-          throw new UndoError('changed-since', `A new table called ${readable(schema, name)} exists now. Rename it first, then undo.`)
+          throw new UndoError(
+            'changed-since',
+            `A new table called ${readable(schema, name)} exists now. Rename it first, then undo.`,
+          )
         }
         await move(connection, 'agent_undo_trash', trash!, schema, name)
         reversed.push({ schema, name, back: trash! })
@@ -477,11 +496,27 @@ export class Postgres {
       )
       if (!table) continue
       const label = readable(table.schema!, table.name!)
-      if (table.kind !== 'r' || table.family === 'true' || table.schema!.startsWith('agent_undo') || table.schema === 'pg_catalog') {
-        throw new UndoError('not-undoable', `Agent Undo can't undo dropping ${label}, because it isn't an ordinary table.`)
+      if (
+        table.kind !== 'r' ||
+        table.family === 'true' ||
+        table.schema!.startsWith('agent_undo') ||
+        table.schema === 'pg_catalog'
+      ) {
+        throw new UndoError(
+          'not-undoable',
+          `Agent Undo can't undo dropping ${label}, because it isn't an ordinary table.`,
+        )
       }
-      const [count] = await select(connection, `select count(*)::text as total from ${qualified(table.schema!, table.name!)}`)
-      found.push({ relation: table.relation!, schema: table.schema!, name: table.name!, rowCount: Number(count!.total) })
+      const [count] = await select(
+        connection,
+        `select count(*)::text as total from ${qualified(table.schema!, table.name!)}`,
+      )
+      found.push({
+        relation: table.relation!,
+        schema: table.schema!,
+        name: table.name!,
+        rowCount: Number(count!.total),
+      })
     }
     return found
   }
@@ -684,7 +719,10 @@ async function plan(connection: Connection, changes: NetChange[]): Promise<Table
   const names = columns.map((column) => column.name!)
   const then = [...fields((changes[0]!.before ?? changes[0]!.after)!).keys()]
   if (names.join('\0') !== then.join('\0')) {
-    throw new UndoError('changed-since', `The columns of ${readable(schema, table)} have changed since, so its old rows no longer fit.`)
+    throw new UndoError(
+      'changed-since',
+      `The columns of ${readable(schema, table)} have changed since, so its old rows no longer fit.`,
+    )
   }
   const is = (value: string | null | undefined) => value === 't' || value === 'true'
   const [key] = await select(connection, `${trackable} and c.oid = $1::text::oid`, [relation])
@@ -847,11 +885,18 @@ async function reset(connection: Connection): Promise<void> {
 }
 
 const stale = () =>
-  new UndoError('changed-since-preview', 'The data changed after the preview, so nothing was run. Here is a new preview to check.')
+  new UndoError(
+    'changed-since-preview',
+    'The data changed after the preview, so nothing was run. Here is a new preview to check.',
+  )
 
 function conflict(items: string[]): UndoError {
   const count = items.length === 1 ? '1 row has' : `${items.length} rows have`
-  return new UndoError('changed-since', `${count} changed since, and undoing would overwrite that. Nothing was changed.`, items.slice(0, 20))
+  return new UndoError(
+    'changed-since',
+    `${count} changed since, and undoing would overwrite that. Nothing was changed.`,
+    items.slice(0, 20),
+  )
 }
 
 function sqlState(error: unknown): string | undefined {
@@ -863,7 +908,10 @@ function friendly(error: unknown): UndoError {
   if (error instanceof UndoError) return error
   const message = error instanceof Error ? error.message : String(error)
   if (sqlState(error) === SQLSTATE.inexact) {
-    return new UndoError('not-undoable', `A row in ${message} holds a value that can't be recorded exactly, so this can't be undone.`)
+    return new UndoError(
+      'not-undoable',
+      `A row in ${message} holds a value that can't be recorded exactly, so this can't be undone.`,
+    )
   }
   if (sqlState(error) === SQLSTATE.lockTimeout) {
     return new UndoError('failed', 'Something else is using these rows. Nothing was changed. Try again in a moment.')

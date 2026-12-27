@@ -18,7 +18,9 @@ export function lines(before: string, after: string): Line[] {
     ...middle(a.slice(start, a.length - end), b.slice(start, b.length - end)),
     ...a.slice(a.length - end).map((text): Line => ({ kind: 'same', text })),
   ]
-  const near = all.map((_, i) => all.slice(Math.max(0, i - AROUND), i + AROUND + 1).some((line) => line.kind !== 'same'))
+  const near = all.map((_, i) =>
+    all.slice(Math.max(0, i - AROUND), i + AROUND + 1).some((line) => line.kind !== 'same'),
+  )
   const shown: Line[] = []
   for (let i = 0; i < all.length; i++) {
     if (near[i]) shown.push(all[i]!)

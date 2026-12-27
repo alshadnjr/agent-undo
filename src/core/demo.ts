@@ -1,7 +1,24 @@
 import type { Request } from './types.ts'
 import type { AgentUndo } from './undo.ts'
 
-const FIRST = ['Ada', 'Ben', 'Chioma', 'Dev', 'Elif', 'Femi', 'Greta', 'Hiro', 'Ines', 'Jonas', 'Kavya', 'Leo', 'Mina', 'Noor', 'Omar', 'Priya']
+const FIRST = [
+  'Ada',
+  'Ben',
+  'Chioma',
+  'Dev',
+  'Elif',
+  'Femi',
+  'Greta',
+  'Hiro',
+  'Ines',
+  'Jonas',
+  'Kavya',
+  'Leo',
+  'Mina',
+  'Noor',
+  'Omar',
+  'Priya',
+]
 const LAST = ['Okafor', 'Lind', 'Rao', 'Santos', 'Kim', 'Novak', 'Haddad', 'Moreau']
 const PRODUCTS = [
   ['Walnut desk', 420],

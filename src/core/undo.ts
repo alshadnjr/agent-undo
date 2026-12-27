@@ -286,7 +286,12 @@ export class AgentUndo {
         if (await this.#needPostgres().committed(id)) {
           const now = new Date().toISOString()
           if (doing === 'apply') Object.assign(action, { status: 'applied', run: id, decidedAt: now })
-          else Object.assign(action, { status: action.status === 'applied' ? 'undone' : 'applied', run: id, undoneAt: now })
+          else
+            Object.assign(action, {
+              status: action.status === 'applied' ? 'undone' : 'applied',
+              run: id,
+              undoneAt: now,
+            })
         }
       } else await this.#needFiles().recover(saved.steps!, action.status === 'applied' ? 'undo' : 'apply')
       await this.#finish(saved)
