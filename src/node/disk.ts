@@ -71,16 +71,24 @@ export async function folder(root: string, history?: string): Promise<Disk> {
       }
     },
 
-    async remove(relative) {
+    async remove(relative, keep = '.') {
       await noLinks(relative)
       await rm(absolute(relative), { force: true })
-      for (let up = path.dirname(absolute(relative)); up !== top && up.startsWith(top); up = path.dirname(up)) {
+      const last = keep === '.' ? top : absolute(keep)
+      for (let up = path.dirname(absolute(relative)); up !== last && up.startsWith(top); up = path.dirname(up)) {
+        if (up === top) return
         try {
           await rmdir(up)
         } catch {
           return // Not empty.
         }
       }
+    },
+
+    async nearest(relative) {
+      let folder = path.posix.dirname(relative)
+      while (folder !== '.' && !(await stat(absolute(folder)))) folder = path.posix.dirname(folder)
+      return folder
     },
 
     async list(relative) {

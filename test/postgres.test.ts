@@ -246,6 +246,29 @@ describe('undoing', () => {
     await undo.undo(action.id)
     assert.deepEqual(await db.dump('tags'), ['(1,a)'])
   })
+  test('unique values that move along by one', async () => {
+    await db.exec(`create table queue (id int primary key, place int not null unique);
+      insert into queue values (1, 1), (2, 2), (3, 3)`)
+    const start = await db.dump('queue')
+    const action = await run('update queue set place = place - 1')
+    await undo.undo(action.id)
+    assert.deepEqual(await db.dump('queue'), start)
+    await undo.redo(action.id)
+    await undo.undo(action.id)
+    assert.deepEqual(await db.dump('queue'), start)
+  })
+  test('a unique value that a deleted row passes on to another', async () => {
+    await db.exec(`create table queue (id int primary key, place int not null unique);
+      insert into queue values (1, 1), (2, 2), (3, 3);
+      create function close_up() returns trigger language plpgsql as
+        $$ begin update queue set place = place - 1 where place > old.place; return null; end $$;
+      create trigger close_up after delete on queue for each row execute function close_up()`)
+    const start = await db.dump('queue')
+    const action = await run('delete from queue where id = 1')
+    assert.deepEqual(await db.dump('queue'), ['(2,1)', '(3,2)'])
+    await undo.undo(action.id)
+    assert.deepEqual(await db.dump('queue'), start)
+  })
   test('a table that refers to itself', async () => {
     await db.exec(`create table staff (id int primary key, boss int references staff on delete cascade);
       insert into staff values (3, null), (1, 3), (2, 1)`)
@@ -461,6 +484,15 @@ describe('refusing', () => {
     await undo.undo(action.id)
   })
 
+  test('rows that Postgres would not take back, before anyone can approve it', async () => {
+    await db.exec(`create table hens (id int primary key, egg int);
+      create table eggs (id int primary key, hen int not null references hens on delete cascade);
+      alter table hens add foreign key (egg) references eggs on delete cascade;
+      insert into hens values (1, null); insert into eggs values (1, 1); update hens set egg = 1`)
+    await refused('delete from hens', /could not put the rows back.*foreign key/)
+    assert.deepEqual([await db.dump('hens'), await db.dump('eggs')], [['(1,1)'], ['(1,1)']])
+  })
+
   test('two statements in one', async () => {
     await assert.rejects(propose('select 1; delete from notes'), /multiple commands/)
     await assert.rejects(propose('delete from notes; commit'), /multiple commands/)
@@ -475,8 +507,10 @@ describe('refusing', () => {
 })
 
 test('refuses to move a sequence, which no rollback could put back', async () => {
-  const action = await propose("select setval('customers_id_seq', 1, false)")
-  assert.equal(action.status, 'refused')
+  for (const name of ['setval', 'pg_catalog."setval"', 'setval/**/']) {
+    const action = await propose(`select ${name}('customers_id_seq', 1, false)`)
+    assert.equal(action.status, 'refused')
+  }
   await db.exec("insert into customers (email) values ('dee@example.com')")
   assert.match((await db.dump('customers')).join(), /\(4,dee/)
 })

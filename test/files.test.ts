@@ -65,6 +65,12 @@ describe('changing files', () => {
   test('creates a file in a new folder, and removes both on undo', async () => {
     await roundTrip({ kind: 'write', path: 'new/folder/c.txt', content: '' })
   })
+  test('leaves a folder that was empty before in place', async () => {
+    await mkdir(at('uploads/today'), { recursive: true })
+    await roundTrip({ kind: 'write', path: 'uploads/today/c.txt', content: 'c' })
+    await roundTrip({ kind: 'write', path: 'uploads/today/new/d.txt', content: 'd' })
+    await roundTrip({ kind: 'move', from: 'docs', to: 'uploads/today/docs' })
+  })
   test('deletes a folder with a binary file in it', async () => {
     const action = await roundTrip({ kind: 'delete', path: 'docs' })
     assert.equal(action.size, 2)

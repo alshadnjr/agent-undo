@@ -9,8 +9,10 @@ export interface Disk {
   read(path: string): Promise<StoredFile | undefined>
   /** Replaces the file in one step, and creates folders as needed. */
   write(path: string, file: StoredFile): Promise<void>
-  /** Removes the file, and any folders that this leaves empty. */
-  remove(path: string): Promise<void>
+  /** Removes the file, and any folders that this leaves empty, up to but not including `keep`. */
+  remove(path: string, keep?: string): Promise<void>
+  /** The deepest folder on the way to a path that exists already. */
+  nearest(path: string): Promise<string>
   /** Every file under a path, or the path itself if it is a file. */
   list(path: string): Promise<string[]>
 }
@@ -36,6 +38,8 @@ export interface FileStep {
   path: string
   before?: Version
   after?: Version
+  /** For a new file: the folder that was there already, so undoing leaves it in place even if it is empty. */
+  folder?: string
 }
 
 type FileRequest = Exclude<Request, { kind: 'sql' }>
@@ -74,6 +78,7 @@ export class Files {
         path,
         ...(before && { before: await this.#keep(before) }),
         ...(after && { after: await this.#keep(after) }),
+        ...(!before && { folder: await this.#disk.nearest(path) }),
       })
       const texts = [before, after].map((file) =>
         file && file.bytes.length <= LONGEST_SHOWN ? toText(file.bytes) : undefined,
@@ -92,8 +97,8 @@ export class Files {
 
   /** Goes from `before` to `after`, or the other way round. All of it happens, or none of it. */
   async apply(steps: FileStep[], direction: 'forward' | 'back'): Promise<void> {
-    const moves = steps.map(({ path, before, after }) =>
-      direction === 'forward' ? { path, from: before, to: after } : { path, from: after, to: before },
+    const moves = steps.map(({ path, before, after, folder }) =>
+      direction === 'forward' ? { path, folder, from: before, to: after } : { path, folder, from: after, to: before },
     )
     const wrong: string[] = []
     for (const { path, from } of moves) {
@@ -113,19 +118,19 @@ export class Files {
       // Write before removing, so that a moved file exists somewhere at every moment.
       for (const move of [...moves].sort((a, b) => Number(!a.to) - Number(!b.to))) {
         done.push(move)
-        await this.#put(move.path, move.to)
+        await this.#put(move.path, move.to, move.folder)
       }
     } catch (error) {
-      for (const { path, from } of done.reverse()) await this.#put(path, from)
+      for (const { path, from, folder } of done.reverse()) await this.#put(path, from, folder)
       throw new UndoError('failed', `Nothing was changed. ${error instanceof Error ? error.message : String(error)}`)
     }
   }
 
   /** After a crash: finishes going back to how things were before the change started. */
   async recover(steps: FileStep[], doing: 'apply' | 'undo'): Promise<void> {
-    for (const { path, before, after } of steps) {
+    for (const { path, before, after, folder } of steps) {
       const [start, end] = doing === 'apply' ? [before, after] : [after, before]
-      if (await this.#is(path, end)) await this.#put(path, start)
+      if (await this.#is(path, end)) await this.#put(path, start, folder)
     }
   }
 
@@ -172,8 +177,8 @@ export class Files {
     return (await sha256(file.bytes)) === version.hash
   }
 
-  async #put(path: string, version: Version | undefined): Promise<void> {
-    if (!version) return this.#disk.remove(path)
+  async #put(path: string, version: Version | undefined, folder?: string): Promise<void> {
+    if (!version) return this.#disk.remove(path, folder)
     const bytes = await this.#blobs.get(version.hash)
     if (!bytes) throw new Error(`The saved copy of ${path} is missing.`)
     await this.#disk.write(path, { bytes, ...(version.mode !== undefined && { mode: version.mode }) })

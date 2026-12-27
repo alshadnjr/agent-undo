@@ -60,7 +60,7 @@ export function classify(sql: string): Statement {
     if (drop) return drop
   }
   // Postgres never rolls a sequence back, so even a preview of this would last.
-  if (/\bsetval\s*\(/i.test(text)) {
+  if (/\bsetval\b/i.test(text)) {
     throw new UndoError('not-undoable', "Agent Undo can't undo setval, so it won't run it.")
   }
   if (ALLOWED.has(word)) return { kind: 'query' }

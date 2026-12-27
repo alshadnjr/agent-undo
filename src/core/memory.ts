@@ -35,6 +35,7 @@ export function memoryDisk(start: Record<string, string> = {}): Disk {
     read: async (path) => files.get(path),
     write: async (path, file) => void files.set(path, file),
     remove: async (path) => void files.delete(path),
+    nearest: async () => '.', // Folders only exist while they hold a file here.
     list: async (path) =>
       [...files.keys()].filter((name) => path === '.' || name === path || name.startsWith(`${path}/`)).sort(),
   }

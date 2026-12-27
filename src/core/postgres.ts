@@ -1,4 +1,4 @@
-import type { Connection, Database, Result } from './database.ts'
+import type { Connection, Database, Finish, Result } from './database.ts'
 import { qualified, quote, readable, select, transaction } from './database.ts'
 import { fingerprint } from './hash.ts'
 import { install, TRIGGER, trackable, written } from './install.sql.ts'
@@ -10,6 +10,10 @@ const WRITE = 'BEGIN ISOLATION LEVEL READ COMMITTED READ WRITE'
 const ROWS_SHOWN = 200
 const NOTHING: Columns = { names: [], rows: [], more: false }
 const SQLSTATE = { readOnly: '25006', inexact: 'AU001', lockTimeout: '55P03' }
+/** Two rows that can't both hold a value. */
+const CLASHES = new Set(['23505', '23P01'])
+/** Trouble that passes, such as a lost connection or a lock. The class is the first two characters. */
+const PASSING = new Set(['08', '40', '53', '55', '57'])
 
 export interface Previewed {
   preview: Preview
@@ -118,7 +122,9 @@ export class Postgres {
         await this.#track(connection)
         // Two runs show which values are different every time, such as now().
         const first = await this.#attempt(connection, sql, 'preview')
-        const second = await this.#attempt(connection, sql, 'preview')
+        const second = await this.#attempt(connection, sql, 'preview', ({ changes }) =>
+          this.#rehearse(connection, changes),
+        )
         const varies = varying(first.changes, second.changes)
         const stable = await fingerprintOf(first.changes, varies)
         if (stable !== (await fingerprintOf(second.changes, varies))) {
@@ -149,9 +155,10 @@ export class Postgres {
         if (statement.kind === 'drop') return await this.#applyDrop(connection, sql, statement, expected, run)
         await this.#track(connection)
         const varies = new Set<string>(JSON.parse(expected.slice(expected.indexOf(':') + 1)))
-        const { result, changes } = await this.#attempt(connection, sql, run, async (done) => {
+        const { result, changes } = await this.#attempt(connection, sql, run, async (done, finish) => {
           if (!expected.startsWith(`${await fingerprintOf(done.changes, varies)}:`)) throw stale()
           await connection.query('insert into agent_undo.run (id) values ($1)', [run])
+          finish('commit')
         })
         return { result: this.#columns(result), size: changes.length }
       } catch (error) {
@@ -237,12 +244,12 @@ export class Postgres {
     }
   }
 
-  /** Runs a statement with recording on. Commits only if `accept` is given and does not throw. */
+  /** Runs a statement with recording on. It is rolled back unless `then` asks to commit. */
   async #attempt(
     connection: Connection,
     sql: string,
     run: string,
-    accept?: (done: Run) => Promise<void>,
+    then?: (done: Run, finish: (how: Finish) => void) => Promise<void>,
   ): Promise<Run> {
     return transaction(connection, WRITE, async (finish) => {
       await this.#limits(connection)
@@ -252,10 +259,7 @@ export class Postgres {
       await connection.query('set constraints all immediate')
       const changes = await this.#recorded(connection, run, before)
       await connection.query("select set_config('agent_undo.run', '', true)")
-      if (accept) {
-        await accept({ result, changes })
-        finish('commit')
-      }
+      await then?.({ result, changes }, finish)
       return { result, changes }
     })
   }
@@ -351,19 +355,10 @@ export class Postgres {
     const changes = await this.#net(connection, run)
     await transaction(connection, WRITE, async (finish) => {
       await this.#limits(connection)
-      // The same settings the trigger uses, so that rows compare as equal.
-      for (const setting of [
-        "timezone = 'UTC'",
-        "datestyle = 'ISO, YMD'",
-        "intervalstyle = 'postgres'",
-        "bytea_output = 'hex'",
-        'extra_float_digits = 1',
-      ]) {
-        await connection.query(`set local ${setting}`)
-      }
-      const tables = await inOrder(connection, byTable(changes))
+      await sameSettings(connection)
+      const groups = await inOrder(connection, byTable(changes))
       const plans: TablePlan[] = []
-      for (const group of tables) {
+      for (const group of groups) {
         const { schema, table } = group[0]!
         // Nothing else can write to these tables until the undo is finished.
         await connection.query(`lock table ${qualified(schema, table)} in share row exclusive mode`).catch((error) => {
@@ -376,15 +371,7 @@ export class Postgres {
       for (const item of plans) conflicts.push(...(await differences(connection, item)))
       if (conflicts.length) throw conflict(conflicts)
 
-      const paused = await pauseTriggers(connection, plans)
-      await connection.query("select set_config('agent_undo.run', $1, true)", [as])
-      await restore(connection, plans)
-      await connection.query('set constraints all immediate')
-      await connection.query("select set_config('agent_undo.run', '', true)")
-      await resumeTriggers(connection, paused)
-
-      // The undo was recorded like any other change, so check it against the original.
-      if (!mirrors(await this.#net(connection, as), changes)) {
+      if (!(await this.#putBack(connection, plans, changes, as))) {
         throw new UndoError(
           'changed-since',
           'Putting these rows back would also change other rows, because newer data now depends on them. Nothing was changed.',
@@ -393,6 +380,37 @@ export class Postgres {
       await connection.query('insert into agent_undo.run (id) values ($1)', [as])
       finish('commit')
     })
+  }
+
+  /** Puts the old rows back. Returns whether the result is exactly how things were. */
+  async #putBack(connection: Connection, plans: TablePlan[], changes: NetChange[], as: string): Promise<boolean> {
+    const paused = await pauseTriggers(connection, plans)
+    await connection.query("select set_config('agent_undo.run', $1, true)", [as])
+    await restore(connection, plans)
+    await connection.query("select set_config('agent_undo.run', '', true)")
+    await resumeTriggers(connection, paused)
+    // The undo was recorded like any other change, so check it against the original.
+    return mirrors(await this.#net(connection, as), changes)
+  }
+
+  /** Undoes a change that is about to be rolled back, because nobody should approve one that can't be undone. */
+  async #rehearse(connection: Connection, changes: NetChange[]): Promise<void> {
+    if (!changes.length) return
+    let why = 'Other rows would change too.'
+    try {
+      await sameSettings(connection)
+      const plans: TablePlan[] = []
+      for (const group of await inOrder(connection, byTable(changes))) plans.push(await plan(connection, group))
+      if (await this.#putBack(connection, plans, changes, 'rehearsal')) return
+    } catch (error) {
+      const state = sqlState(error)
+      if (!state || PASSING.has(state.slice(0, 2))) throw error
+      why = `Postgres said: ${(error as Error).message}`
+    }
+    throw new UndoError(
+      'not-undoable',
+      `Agent Undo tried this and could not put the rows back afterwards, so it won't run it. ${why}`,
+    )
   }
 
   async #previewDrop(connection: Connection, sql: string, statement: Drop): Promise<Previewed> {
@@ -795,15 +813,14 @@ async function restore(connection: Connection, plans: TablePlan[]): Promise<void
       )
     }
   }
-  const update = async () => {
+  const update = async (oneByOne = false) => {
     for (const item of plans) {
       const rows = item.changes.filter((c) => c.before !== null && c.after !== null).map((c) => c.before)
       if (!rows.length || !item.updatable.length) continue
       const set = item.updatable.map((column) => `${quote(column)} = r.${quote(column)}`).join(', ')
-      await connection.query(
-        `update ${qualified(item.schema, item.table)} t set ${set} from ${rebuilt(item)} where ${sameKey(item)}`,
-        [rows],
-      )
+      const sql = `update ${qualified(item.schema, item.table)} t set ${set} from ${rebuilt(item)} where ${sameKey(item)}`
+      // Values that moved along by one can only go back in the opposite order.
+      for (const batch of oneByOne ? rows.reverse().map((row) => [row]) : [rows]) await connection.query(sql, [batch])
     }
   }
   const remove = async () => {
@@ -817,18 +834,38 @@ async function restore(connection: Connection, plans: TablePlan[]): Promise<void
     }
   }
   // Parents first, so that foreign keys hold. If an old row clashes with a new one over
-  // a unique value, clear the new rows out of the way first instead.
-  await connection.query('savepoint before_restore')
-  try {
-    await insert()
-    await update()
-    await remove()
-  } catch (error) {
-    if (sqlState(error) !== '23505') throw error
-    await connection.query('rollback to savepoint before_restore')
-    await remove()
-    await insert()
-    await update()
+  // a unique value, the later orders clear the way for it first.
+  const orders = [
+    [insert, update, remove],
+    [remove, insert, update],
+    [remove, () => update(true), insert],
+  ]
+  let clash: unknown
+  for (const order of orders) {
+    await connection.query('savepoint before_restore')
+    try {
+      for (const step of order) await step()
+      await connection.query('set constraints all immediate')
+      return
+    } catch (error) {
+      if (!CLASHES.has(sqlState(error) ?? '')) throw error
+      clash ??= error
+      await connection.query('rollback to savepoint before_restore')
+    }
+  }
+  throw clash
+}
+
+/** The same settings the trigger uses, so that rows compare as equal. */
+async function sameSettings(connection: Connection): Promise<void> {
+  for (const setting of [
+    "timezone = 'UTC'",
+    "datestyle = 'ISO, YMD'",
+    "intervalstyle = 'postgres'",
+    "bytea_output = 'hex'",
+    'extra_float_digits = 1',
+  ]) {
+    await connection.query(`set local ${setting}`)
   }
 }
 

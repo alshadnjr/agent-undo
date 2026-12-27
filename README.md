@@ -61,17 +61,17 @@ Any agent that speaks [MCP](https://modelcontextprotocol.io) over HTTP works the
 
 ## What it can take back
 
-| It can undo                                                                                  | It refuses                                                        | It can't help with                                                      |
-| -------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| `INSERT`, `UPDATE`, `DELETE` and `MERGE`, with everything that cascades and triggers set off | `TRUNCATE`, `ALTER`, `setval` and other commands it couldn't undo | Emails, payments and anything else outside the database and the folder  |
-| `DROP TABLE`, with the rows, indexes and links to other tables                               | Changes to a table that has no primary key                        | An agent that has another way in                                        |
-| Files that an agent writes, moves or deletes                                                 | More than 10,000 rows or 500 files at once                        | A database function that reaches outside, because a preview runs it too |
+| It can undo                                                                                  | It refuses                                                        | It can't help with                                                                           |
+| -------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `INSERT`, `UPDATE`, `DELETE` and `MERGE`, with everything that cascades and triggers set off | `TRUNCATE`, `ALTER`, `setval` and other commands it couldn't undo | Emails, payments and anything else outside the database and the folder                       |
+| `DROP TABLE`, with the rows, indexes and links to other tables                               | Changes to a table that has no primary key                        | An agent that has another way in                                                             |
+| Files that an agent writes, moves or deletes                                                 | More than 10,000 rows or 500 files at once                        | A database function that reaches outside or resets a sequence, because a preview runs it too |
 
 When it isn't sure, it refuses. A refusal says why, and what to do instead.
 
 ## How it works
 
-**Preview.** It runs the statement in a transaction, writes down every row that changed, and rolls back. That is why the preview includes cascades and triggers: Postgres really did them. It does this twice, to find values such as `now()` that differ every time.
+**Preview.** It runs the statement in a transaction, writes down every row that changed, and rolls back. That is why the preview includes cascades and triggers: Postgres really did them. It does this twice, to find values such as `now()` that differ every time. The second time it also undoes the change before rolling back, so you are never asked to approve something that Postgres wouldn't take back.
 
 **Approve.** It runs the statement again and compares the result with what you saw. If the data has moved on and the change would now do something else, nothing is saved and you get a new preview.
 
@@ -91,6 +91,7 @@ It adds one schema, `agent_undo`, and one trigger per table. The trigger does no
 - **Your data stays with you.** Nothing is sent anywhere. Old rows are kept in your database, and old files in `.agent-undo`. Both can hold customer data, so run `clean` now and then.
 - **The database role** you give it needs to own the tables, because it adds triggers. Use one that can only reach what the agent should.
 - **Ids can skip.** A preview uses up a few numbers from a sequence, just as any rolled back insert does in Postgres.
+- **A dropped table keeps its links** while it waits to be cleaned up. Until then, Postgres can refuse to delete rows that it points to.
 - **It is new.** Try it on a copy first, and keep your backups. This is a seatbelt, not a locked door.
 
 To remove it, run `drop schema agent_undo cascade`. That takes the triggers and the history with it. Tables you dropped wait in `agent_undo_trash` until you clean them up.
