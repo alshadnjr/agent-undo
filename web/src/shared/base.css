@@ -1,0 +1,136 @@
+:root {
+  --mint: #9fdccb;
+  --ink: #0f2038;
+  --red: #ff6038;
+  --tile: #fff6e6;
+  --font: 'Gabarito Variable', 'Trebuchet MS', sans-serif;
+  --code: 'Spline Sans Mono Variable', ui-monospace, monospace;
+  --out: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+html {
+  color: var(--ink);
+  background: var(--mint);
+  font: 450 1.0625rem / 1.5 var(--font);
+  -webkit-font-smoothing: antialiased;
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+}
+body {
+  margin: 0;
+}
+h1,
+h2,
+h3,
+p,
+ul,
+ol,
+dl,
+dd,
+pre,
+figure {
+  margin: 0;
+  padding: 0;
+}
+ul,
+ol {
+  list-style: none;
+}
+p {
+  text-wrap: pretty;
+}
+a {
+  color: inherit;
+  text-underline-offset: 0.2em;
+}
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+button {
+  background: none;
+  border: 0;
+  padding: 0;
+  text-align: inherit;
+  cursor: pointer;
+}
+svg {
+  display: block;
+  flex: none;
+}
+code,
+pre {
+  font-family: var(--code);
+  font-variant-ligatures: none;
+}
+:focus-visible {
+  outline: 3px solid currentColor;
+  outline-offset: 3px;
+}
+.hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* A button is a domino: it leans when you reach for it and tips when you press it. */
+.push {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6em;
+  min-height: 48px;
+  padding: 0 1.35em;
+  border-radius: 9px;
+  background: var(--ink);
+  color: var(--tile);
+  font-weight: 650;
+  text-decoration: none;
+  white-space: nowrap;
+  transform-origin: 50% 100%;
+  transition:
+    transform 0.35s var(--out),
+    background-color 0.25s,
+    color 0.25s;
+}
+.push.light {
+  background: var(--tile);
+  color: var(--ink);
+}
+.push.line {
+  background: transparent;
+  color: inherit;
+  box-shadow: inset 0 0 0 2px currentColor;
+}
+@media (hover: hover) {
+  .push:hover {
+    transform: perspective(420px) rotateX(-16deg);
+  }
+}
+.push:active {
+  transform: perspective(420px) rotateX(-34deg);
+  transition-duration: 0.08s;
+}
+.push:disabled {
+  opacity: 0.5;
+  cursor: default;
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

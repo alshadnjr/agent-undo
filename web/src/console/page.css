@@ -1,0 +1,40 @@
+html {
+  background: var(--ink);
+  color: var(--tile);
+}
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 24px;
+  padding: 18px clamp(20px, 2vw, 32px);
+  background: var(--mint);
+  color: var(--ink);
+}
+.bar h1 {
+  font-size: 1.375rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+.console {
+  min-height: calc(100vh - 70px);
+}
+.console .history ol {
+  max-height: none;
+}
+.welcome h2 {
+  font-size: clamp(2rem, 4vw, 3rem);
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.03em;
+}
+.welcome p {
+  margin-top: 18px;
+}
+.welcome pre {
+  margin-top: 8px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--mint);
+}

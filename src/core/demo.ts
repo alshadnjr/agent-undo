@@ -1,4 +1,5 @@
 import type { Request } from './types.ts'
+import type { AgentUndo } from './undo.ts'
 
 const FIRST = ['Ada', 'Ben', 'Chioma', 'Dev', 'Elif', 'Femi', 'Greta', 'Hiro', 'Ines', 'Jonas', 'Kavya', 'Leo', 'Mina', 'Noor', 'Omar', 'Priya']
 const LAST = ['Okafor', 'Lind', 'Rao', 'Santos', 'Kim', 'Novak', 'Haddad', 'Moreau']
@@ -83,3 +84,13 @@ export const script: { request: Request; reason: string }[] = [
     reason: 'Freeing up some disk space.',
   },
 ]
+
+/** Plays the pretend agent. It makes one mistake after another, and waits for each decision. */
+export async function playAgent(undo: AgentUndo, pause = 1200): Promise<void> {
+  for (const { request, reason } of script) {
+    await new Promise((resolve) => setTimeout(resolve, pause))
+    const outcome = await undo.propose(request, reason)
+    if (outcome.status !== 'pending' || !('action' in outcome)) continue
+    while ((await undo.waitForDecision(outcome.action.id, 60_000)).status === 'pending');
+  }
+}
