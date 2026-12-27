@@ -1,0 +1,101 @@
+import { randomUUID } from 'node:crypto'
+import { chmod, lstat, mkdir, readdir, readFile, realpath, rename, rm, rmdir, writeFile } from 'node:fs/promises'
+import path from 'node:path'
+import type { Disk } from '../core/files.ts'
+import { UndoError } from '../core/types.ts'
+
+/** Folders that are never listed or changed. */
+const HIDDEN = new Set(['.agent-undo', '.git', 'node_modules'])
+
+/** Works inside one real folder, and refuses to follow links out of it. */
+export async function folder(root: string): Promise<Disk> {
+  const top = await realpath(root)
+  const absolute = (relative: string) => path.join(top, ...relative.split('/'))
+
+  /** Refuses any path that passes through a link, even one that stays inside the folder. */
+  async function noLinks(relative: string): Promise<void> {
+    let current = top
+    for (const part of relative.split('/')) {
+      current = path.join(current, part)
+      const info = await stat(current)
+      if (!info) return
+      if (info.isSymbolicLink()) throw new UndoError('failed', `${relative} goes through a link, which Agent Undo does not follow.`)
+    }
+  }
+
+  return {
+    async resolve(given) {
+      const relative = path.relative(top, path.resolve(top, given)).split(path.sep).join('/')
+      if (relative === '..' || relative.startsWith('../') || path.isAbsolute(relative) || given.includes('\0')) {
+        throw new UndoError('failed', `${given} is outside the folder that Agent Undo looks after.`)
+      }
+      if (relative === '') return '.'
+      const hidden = relative.split('/').find((part) => HIDDEN.has(part.toLowerCase()))
+      if (hidden) throw new UndoError('failed', `Agent Undo does not touch ${hidden}.`)
+      await noLinks(relative)
+      return relative
+    },
+
+    async read(relative) {
+      const file = absolute(relative)
+      const info = await stat(file)
+      if (!info?.isFile()) return undefined
+      return { bytes: await readFile(file), mode: info.mode & 0o777 }
+    },
+
+    async write(relative, { bytes, mode }) {
+      await noLinks(relative)
+      const file = absolute(relative)
+      await mkdir(path.dirname(file), { recursive: true })
+      const temporary = `${file}.${randomUUID().slice(0, 8)}.tmp`
+      try {
+        await writeFile(temporary, bytes)
+        if (mode !== undefined) await chmod(temporary, mode)
+        await rename(temporary, file)
+      } catch (error) {
+        await rm(temporary, { force: true })
+        throw error
+      }
+    },
+
+    async remove(relative) {
+      await noLinks(relative)
+      await rm(absolute(relative), { force: true })
+      for (let up = path.dirname(absolute(relative)); up !== top && up.startsWith(top); up = path.dirname(up)) {
+        try {
+          await rmdir(up)
+        } catch {
+          return // Not empty.
+        }
+      }
+    },
+
+    async list(relative) {
+      const start = absolute(relative)
+      const info = await stat(start)
+      if (!info) return []
+      if (!info.isDirectory()) return [relative]
+      const found: string[] = []
+      const walk = async (directory: string, prefix: string) => {
+        const entries = await readdir(directory, { withFileTypes: true })
+        for (const entry of entries.sort((a, b) => (a.name < b.name ? -1 : 1))) {
+          if (HIDDEN.has(entry.name.toLowerCase())) continue
+          if (entry.isDirectory()) await walk(path.join(directory, entry.name), `${prefix}${entry.name}/`)
+          else if (entry.isFile()) found.push(prefix + entry.name)
+        }
+      }
+      await walk(start, relative === '.' ? '' : `${relative}/`)
+      return found
+    },
+  }
+}
+
+async function stat(file: string) {
+  try {
+    return await lstat(file)
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code
+    if (code === 'ENOENT' || code === 'ENOTDIR') return undefined
+    throw error
+  }
+}
