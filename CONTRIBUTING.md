@@ -15,13 +15,13 @@ The tests use PGlite, which is Postgres running inside Node, so there is no data
 TEST_DATABASE_URL=postgres://postgres@localhost/scratch node --test test/postgres.test.ts
 ```
 
-| Command | What it does |
-|---|---|
-| `npm run check` | Types, style and formatting |
-| `npm test` | The engine, files and server |
-| `npm run dev` | The website, reloading as you edit |
-| `npm run build` | The package and its console |
-| `npm run record` | Saves a real run for the website to replay |
+| Command                                | What it does                                                    |
+| -------------------------------------- | --------------------------------------------------------------- |
+| `npm run check`                        | Types, style and formatting                                     |
+| `npm test`                             | The engine, files and server                                    |
+| `npm run dev`                          | The website, reloading as you edit                              |
+| `npm run build`                        | The package and its console                                     |
+| `npm run record`                       | Saves a real run for the website to replay                      |
 | `npm run site && npm run test:browser` | Both pages in real browsers. Run `npx playwright install` first |
 
 ## The one rule

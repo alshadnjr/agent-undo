@@ -9,6 +9,7 @@ import { AGENTS, AUTHOR, COMMANDS, REPO } from './links.ts'
 import { Nav } from './Nav.tsx'
 import { Playground } from './Playground.tsx'
 import recorded from './recorded.json'
+import { sectionLinks } from './sections.ts'
 import { LOST, STEPS, Stage, TOTAL } from './stage.ts'
 
 gsap.registerPlugin(ScrollTrigger)
@@ -102,8 +103,9 @@ export function App() {
     void made.load().then((worked) => setReady(worked ? 'yes' : 'flat'))
 
     // One clock for everything: scrolling, tweens and 3D.
-    const lenis = still ? undefined : new Lenis({ anchors: true, lerp: 0.12 })
+    const lenis = still ? undefined : new Lenis({ lerp: 0.12 })
     lenis?.on('scroll', ScrollTrigger.update)
+    const links = sectionLinks(lenis)
     const tick = (time: number, delta: number) => {
       lenis?.raf(time * 1000)
       made.tick(delta / 1000)
@@ -115,11 +117,13 @@ export function App() {
     const watcher = new ResizeObserver(() => {
       made.measure()
       ScrollTrigger.refresh()
+      links.moved()
     })
     watcher.observe(page.current!)
     watcher.observe(canvas.current!)
     return () => {
       watcher.disconnect()
+      links.stop()
       gsap.ticker.remove(tick)
       lenis?.destroy()
       made.dispose()

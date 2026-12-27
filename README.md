@@ -46,26 +46,26 @@ Any agent that speaks [MCP](https://modelcontextprotocol.io) over HTTP works the
 > [!IMPORTANT]
 > Give the agent these tools instead of your database password. Agent Undo can't see a change that goes around it.
 
-| Command | What it does |
-|---|---|
-| `agent-undo demo` | Runs the made-up shop |
-| `agent-undo start` | Looks after a database, a folder, or both |
+| Command                            | What it does                                   |
+| ---------------------------------- | ---------------------------------------------- |
+| `agent-undo demo`                  | Runs the made-up shop                          |
+| `agent-undo start`                 | Looks after a database, a folder, or both      |
 | `agent-undo clean --older-than 30` | Permanently deletes history older than 30 days |
 
-| Option | What it does |
-|---|---|
-| `--auto-approve 5` | Doesn't ask about changes to 5 rows or files, or fewer. They can still be undone |
-| `--max-rows 10000` | Refuses changes to more rows than this |
-| `--port 4280` | Where the console listens |
-| `--history .agent-undo` | Where the history is kept |
+| Option                  | What it does                                                                     |
+| ----------------------- | -------------------------------------------------------------------------------- |
+| `--auto-approve 5`      | Doesn't ask about changes to 5 rows or files, or fewer. They can still be undone |
+| `--max-rows 10000`      | Refuses changes to more rows than this                                           |
+| `--port 4280`           | Where the console listens                                                        |
+| `--history .agent-undo` | Where the history is kept                                                        |
 
 ## What it can take back
 
-| It can undo | It refuses | It can't help with |
-|---|---|---|
-| `INSERT`, `UPDATE`, `DELETE` and `MERGE`, with everything that cascades and triggers set off | `TRUNCATE`, `ALTER`, `setval` and other commands it couldn't undo | Emails, payments and anything else outside the database and the folder |
-| `DROP TABLE`, with the rows, indexes and links to other tables | Changes to a table that has no primary key | An agent that has another way in |
-| Files that an agent writes, moves or deletes | More than 10,000 rows or 500 files at once | A database function that reaches outside, because a preview runs it too |
+| It can undo                                                                                  | It refuses                                                        | It can't help with                                                      |
+| -------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| `INSERT`, `UPDATE`, `DELETE` and `MERGE`, with everything that cascades and triggers set off | `TRUNCATE`, `ALTER`, `setval` and other commands it couldn't undo | Emails, payments and anything else outside the database and the folder  |
+| `DROP TABLE`, with the rows, indexes and links to other tables                               | Changes to a table that has no primary key                        | An agent that has another way in                                        |
+| Files that an agent writes, moves or deletes                                                 | More than 10,000 rows or 500 files at once                        | A database function that reaches outside, because a preview runs it too |
 
 When it isn't sure, it refuses. A refusal says why, and what to do instead.
 

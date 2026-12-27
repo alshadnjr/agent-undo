@@ -154,6 +154,29 @@ test('every link in the menu leads somewhere', async ({ page, isMobile }) => {
   }
 })
 
+test('a shared link opens at its section, and a link holds its aim while the page changes', async ({ page }) => {
+  const off = (id: string) =>
+    page.evaluate((i) => Math.abs(document.getElementById(i)!.getBoundingClientRect().top), id)
+  for (const id of ['how', 'try', 'limits', 'install']) {
+    await page.goto('about:blank')
+    await page.goto(`/#${id}`)
+    await expect(page.locator('canvas.yes, .still')).toHaveCount(1)
+    await expect.poll(() => off(id), id).toBeLessThan(2)
+  }
+  await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }))
+  await page.evaluate(() => {
+    document.querySelector<HTMLElement>('a[href="#limits"]')!.click()
+    setTimeout(() => {
+      const extra = document.createElement('div')
+      extra.style.height = '400px'
+      document.getElementById('try')!.append(extra)
+    }, 250)
+  })
+  await expect.poll(() => off('limits')).toBeLessThan(2)
+  await page.waitForTimeout(500)
+  expect(await off('limits')).toBeLessThan(2)
+})
+
 test('the setup boxes switch and copy', async ({ page, browserName, context }) => {
   if (browserName === 'chromium') await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   await open(page)

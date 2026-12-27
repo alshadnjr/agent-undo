@@ -134,3 +134,8 @@ pre {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Sections take focus after a link leads to them. They are not controls, so they show nothing. */
+[tabindex="-1"]:focus {
+  outline: none;
+}
