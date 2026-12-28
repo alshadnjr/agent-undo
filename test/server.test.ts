@@ -17,7 +17,7 @@ let undo: AgentUndo
 let closeDemo: () => Promise<void>
 let running: Running
 let agent: Client
-let cookie: string
+let key: string
 let base: string
 
 before(async () => {
@@ -28,9 +28,7 @@ before(async () => {
   ;({ undo, close: closeDemo } = await openDemo())
   running = await serve({ undo, assets, version: '0.0.0', port: 0, patience: 300 })
   base = new URL(running.url).origin
-  const entry = await fetch(running.url, { redirect: 'manual' })
-  assert.equal(entry.headers.get('location'), '/')
-  cookie = entry.headers.get('set-cookie')!.split(';')[0]!
+  key = new URL(running.url).hash.replace('#key=', '')
   agent = new Client({ name: 'test', version: '1' })
   await agent.connect(new StreamableHTTPClientTransport(new URL(running.mcp)) as Parameters<Client['connect']>[0])
 })
@@ -49,7 +47,7 @@ async function call(name: string, args: Record<string, unknown>): Promise<{ text
 const decide = (id: string, verb: string, body: unknown = {}, headers: Record<string, string> = {}) =>
   fetch(`${base}/api/actions/${id}/${verb}`, {
     method: 'POST',
-    headers: { cookie, 'content-type': 'application/json', ...headers },
+    headers: { 'x-agent-undo-key': key, 'content-type': 'application/json', ...headers },
     body: JSON.stringify(body),
   })
 const newest = () => undo.list()[0] as Action
@@ -118,7 +116,7 @@ describe('the tools an agent gets', () => {
 
 describe('the console', () => {
   test('sends the history, then each change as it happens', async () => {
-    const response = await fetch(`${base}/api/events`, { headers: { cookie } })
+    const response = await fetch(`${base}/api/events?key=${key}`)
     const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader()
     const first = (await reader.read()).value!
     assert.match(first, /^event: start\ndata: \{"actions":\[/)
@@ -138,7 +136,11 @@ describe('the console', () => {
       /is blocked, not pending/,
     )
     assert.equal((await decide('nope', 'undo')).status, 409)
-    const broken = { method: 'POST', headers: { cookie, 'content-type': 'application/json' }, body: '{' }
+    const broken = {
+      method: 'POST',
+      headers: { 'x-agent-undo-key': key, 'content-type': 'application/json' },
+      body: '{',
+    }
     assert.equal((await fetch(`${base}/api/actions/x/block`, broken)).status, 400)
     assert.equal((await decide(newest().id, 'explode')).status, 404)
   })
@@ -155,11 +157,22 @@ describe('the console', () => {
 describe('keeping others out', () => {
   test('needs the key to see or decide anything', async () => {
     const { id } = newest()
-    for (const headers of [{ cookie: '' }, { cookie: cookie.replace(/.$/, '') }, { cookie: 'agent_undo_1=x' }]) {
-      assert.equal((await decide(id, 'approve', {}, headers)).status, 401)
-      assert.equal((await fetch(`${base}/api/events`, { headers })).status, 401)
+    for (const wrong of ['', key.slice(1), `${key}x`]) {
+      assert.equal((await decide(id, 'approve', {}, { 'x-agent-undo-key': wrong })).status, 401)
+      assert.equal((await fetch(`${base}/api/events?key=${wrong}`)).status, 401)
     }
-    assert.equal((await fetch(`${base}/?key=wrong`, { redirect: 'manual' })).headers.get('set-cookie'), null)
+    // Links end up in logs and histories, so a key in one must not be enough to decide.
+    const inLink = await fetch(`${base}/api/actions/${id}/approve?key=${key}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+    })
+    assert.equal(inLink.status, 401)
+  })
+
+  test('never hands the key to the browser as a cookie, which other local servers would receive', async () => {
+    const response = await fetch(running.url)
+    assert.equal(response.headers.get('set-cookie'), null)
+    assert.ok(!(await response.text()).includes(key))
   })
 
   test('turns away other websites', async () => {

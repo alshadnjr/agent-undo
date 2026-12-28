@@ -205,6 +205,21 @@ describe('approving', () => {
     assert.equal((await propose("update customers set plan = 'x'")).status, 'pending')
   })
 
+  test('always asks before it drops a table, whatever the limit', async () => {
+    await undo.close()
+    undo = await AgentUndo.open({ database: db.reopen(), store: memoryStore(), autoApprove: 100 })
+    assert.equal((await propose('drop table notes')).status, 'pending')
+  })
+
+  test('shows what really happened once it has run', async () => {
+    const action = await propose('update customers set email = gen_random_uuid()::text where id = 1')
+    assert.deepEqual(rows(action.preview)[0]!.varies, ['email'])
+    await undo.approve(action.id)
+    const [{ rows: shown, varies }] = rows(action.preview) as [ReturnType<typeof rows>[number]]
+    assert.deepEqual(varies, [])
+    assert.ok((await db.dump('customers')).join().includes(shown[0]!.after!.email!))
+  })
+
   test('can only be decided once', async () => {
     const action = await propose('delete from notes')
     const results = await Promise.allSettled([undo.approve(action.id), undo.approve(action.id), undo.block(action.id)])
@@ -476,12 +491,36 @@ describe('refusing', () => {
   test('attempts to switch the recording off, or to edit it', async () => {
     await refused(
       "with off as materialized (select set_config('agent_undo.run', '', true)) delete from notes using off where id > 0",
-      /can't record/,
+      /own records/,
     )
+    await refused("select set_config('track_counts', 'off', true)", /set_config, because it could switch off/)
+    await refused("update pg_settings set setting = 'off' where name = 'track_counts'", /pg_settings/)
     const action = await run('delete from notes where id = 1')
     await refused('delete from agent_undo.change', /own records/)
     await refused("update agent_undo.run set id = 'x'", /own records/)
     await undo.undo(action.id)
+  })
+
+  test('a made-up record that hides what really changed', async () => {
+    await refused(
+      `insert into agent_undo.change (run, relation, table_schema, table_name)
+       select current_setting('agent_undo.run'), 'log'::regclass, 'public', 'log'`,
+      /own records/,
+    )
+    // A temporary table with the name of Postgres's own counter must not be mistaken for it.
+    await refused(
+      `with one as (select 1) select 1::oid relid, 'public'::name schemaname, 'x'::name relname,
+         0 n_tup_ins, 0 n_tup_upd, 0 n_tup_del into temp pg_stat_xact_all_tables from one`,
+      /changes the structure/,
+    )
+  })
+
+  test('functions that reach further than a rollback', async () => {
+    await refused('select U&"set\\0076al"(\'customers_id_seq\', 99)', /Write the name out/)
+    await refused("select query_to_xml('select set' || 'val(1)', true, true, '')", /query_to_xml, because/)
+    await refused("select pg_catalog.pg_read_file('/etc/passwd')", /pg_read_file, because it reaches files/)
+    await refused("select dblink_exec('', 'delete from notes')", /dblink_exec, because/)
+    await refused('select pg_terminate_backend(1)', /more than the rows/)
   })
 
   test('rows that Postgres would not take back, before anyone can approve it', async () => {
@@ -607,10 +646,9 @@ describe('surviving a crash', () => {
       [kept.id],
     )
     assert.throws(() => undo.get(dropped.id))
-    const left = await undo.propose({
-      kind: 'sql',
-      sql: "select count(*) as n from pg_class c where c.relnamespace = 'agent_undo_trash'::regnamespace and relkind = 'r'",
-    })
-    assert.equal('result' in left && left.result?.rows[0]?.n, '0')
+    const left = await db.dump(
+      "(select 1 from pg_class c where c.relnamespace = 'agent_undo_trash'::regnamespace and c.relkind = 'r')",
+    )
+    assert.deepEqual(left, [])
   })
 })

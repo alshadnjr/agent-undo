@@ -4,8 +4,13 @@ import path from 'node:path'
 import type { Disk } from '../core/files.ts'
 import { UndoError } from '../core/types.ts'
 
-/** Folders that are never listed or changed. */
+/** Folders that are never read, listed or changed. */
 const HIDDEN = new Set(['.agent-undo', '.git', 'node_modules'])
+/** Files such as .env and .env.local often hold the password that this tool keeps from the agent. */
+const isHidden = (name: string) => {
+  const lower = name.toLowerCase()
+  return HIDDEN.has(lower) || (/^\.env(\.|$)/.test(lower) && !/^\.env\.(example|sample|template)$/.test(lower))
+}
 
 /** Works inside one real folder, and refuses to follow links out of it. */
 export async function folder(root: string, history?: string): Promise<Disk> {
@@ -35,6 +40,24 @@ export async function folder(root: string, history?: string): Promise<Disk> {
     }
   }
 
+  function check(relative: string): void {
+    const hidden = relative.split('/').find(isHidden)
+    if (hidden) throw new UndoError('failed', `Agent Undo does not touch ${hidden}.`)
+    if (kept && inside(relative)) throw new UndoError('failed', 'Agent Undo does not touch its own history.')
+  }
+
+  /** The path as the disk spells it. One file can have several names, such as GIT~1 for .git on Windows. */
+  async function spelled(relative: string): Promise<string> {
+    let rest = ''
+    let current = relative
+    while (current !== '.' && !(await stat(absolute(current)))) {
+      rest = `/${path.posix.basename(current)}${rest}`
+      current = path.posix.dirname(current)
+    }
+    const real = current === '.' ? '' : path.relative(top, await realpath(absolute(current)))
+    return `${real.split(path.sep).join('/')}${rest}`.replace(/^\//, '')
+  }
+
   return {
     async resolve(given) {
       const relative = path.relative(top, path.resolve(top, given)).split(path.sep).join('/')
@@ -42,10 +65,13 @@ export async function folder(root: string, history?: string): Promise<Disk> {
         throw new UndoError('failed', `${given} is outside the folder that Agent Undo looks after.`)
       }
       if (relative === '') return '.'
-      const hidden = relative.split('/').find((part) => HIDDEN.has(part.toLowerCase()))
-      if (hidden) throw new UndoError('failed', `Agent Undo does not touch ${hidden}.`)
-      if (kept && inside(relative)) throw new UndoError('failed', 'Agent Undo does not touch its own history.')
+      // Windows ignores a dot or space at the end of a name, and reads a colon as a hidden part of a file.
+      if (process.platform === 'win32' && relative.split('/').some((part) => /[. ]$|:/.test(part))) {
+        throw new UndoError('failed', `${given} is not a name that Agent Undo can use on Windows.`)
+      }
+      check(relative)
       await noLinks(relative)
+      check(await spelled(relative))
       return relative
     },
 
@@ -100,7 +126,7 @@ export async function folder(root: string, history?: string): Promise<Disk> {
       const walk = async (directory: string, prefix: string) => {
         const entries = await readdir(directory, { withFileTypes: true })
         for (const entry of entries.sort((a, b) => (a.name < b.name ? -1 : 1))) {
-          if (HIDDEN.has(entry.name.toLowerCase()) || (kept && inside(prefix + entry.name))) continue
+          if (isHidden(entry.name) || (kept && inside(prefix + entry.name))) continue
           if (entry.isDirectory()) await walk(path.join(directory, entry.name), `${prefix}${entry.name}/`)
           else if (entry.isFile()) found.push(prefix + entry.name)
         }

@@ -2,8 +2,23 @@ import type { Action, Request } from '../../../src/core/types.ts'
 
 export const count = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString('en')} ${n === 1 ? one : many}`
 
+/**
+ * Characters that show nothing or reverse the text after them. An agent could use them to
+ * make a statement look like another one. Joiners stay, because emoji and some languages need them.
+ */
+const INVISIBLE =
+  /[\p{Cc}\u00ad\u061c\u115f\u1160\u17b4\u17b5\u180e\u200b\u200e\u200f\u2028-\u202e\u2060-\u206f\u3164\ufeff\uffa0\u{e0000}-\u{e00ff}]|\u034f|[\u180b-\u180d]|[\u{e0100}-\u{e01ef}]/gu
+
+/** Text that came from an agent or a database, with nothing hidden in it. */
+export const plain = (text: string) =>
+  text.replace(INVISIBLE, (c) =>
+    '\t\n\r'.includes(c) ? c : `[U+${c.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')}]`,
+  )
+
 /** A short name for a request, for the list. */
-export function title(request: Request): string {
+export const title = (request: Request) => plain(name(request))
+
+function name(request: Request): string {
   if (request.kind === 'write') return `Write ${request.path}`
   if (request.kind === 'delete') return `Delete ${request.path}`
   if (request.kind === 'move') return `Move ${request.from}`
@@ -16,7 +31,7 @@ export function effect({ preview, status }: Action): string {
   const did = status === 'applied' || status === 'undone'
   if (preview.kind === 'drop') {
     const rows = preview.tables.reduce((sum, table) => sum + table.rowCount, 0)
-    return `${did ? 'Dropped' : 'Drops'} ${preview.tables.map((t) => t.table).join(', ')}, with ${count(rows, 'row')} in it`
+    return `${did ? 'Dropped' : 'Drops'} ${plain(preview.tables.map((t) => t.table).join(', '))}, with ${count(rows, 'row')} in it`
   }
   if (preview.kind === 'files') {
     const ops = {
@@ -36,7 +51,7 @@ export function effect({ preview, status }: Action): string {
       updated: did ? 'changed' : 'changes',
       inserted: did ? 'added' : 'adds',
     }[op]
-    return `${verb} ${found.map((t) => `${t[op].toLocaleString('en')} in ${t.table}`).join(' and ')}`
+    return `${verb} ${found.map((t) => `${t[op].toLocaleString('en')} in ${plain(t.table)}`).join(' and ')}`
   })
   const text = parts.join(', ')
   return text.charAt(0).toUpperCase() + text.slice(1)

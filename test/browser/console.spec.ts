@@ -22,7 +22,7 @@ test.afterEach(async () => {
 
 test('shows how to connect, then every change as it comes in', async ({ page }) => {
   await page.goto(running.url)
-  expect(page.url()).not.toContain('key=')
+  await expect(page).toHaveURL(`${new URL(running.url).origin}/`)
   await expect(page.getByRole('heading', { name: 'Ready for your agent' })).toBeVisible()
   await expect(page.getByText(running.mcp, { exact: true })).toBeVisible()
 
@@ -70,6 +70,16 @@ test('explains a refusal, a stale preview and a conflict', async ({ page }) => {
   await page.locator('.entry', { hasText: 'price = 5' }).click()
   await page.getByRole('button', { name: 'Undo', exact: true }).click()
   await expect(page.getByRole('alert')).toContainText('products 1 was changed')
+})
+
+test('shows characters that could disguise a statement', async ({ page }) => {
+  await page.goto(running.url)
+  await undo.propose(
+    { kind: 'sql', sql: 'update products set price = 5 where id = 1 -- \u202etset a si siht' },
+    'Safe\u200b',
+  )
+  await expect(page.locator('.sql')).toContainText('[U+202E]')
+  await expect(page.locator('.reason')).toContainText('Safe[U+200B]')
 })
 
 test('turns away anyone without the key, and says when the server is gone', async ({ page }) => {

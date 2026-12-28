@@ -139,6 +139,26 @@ describe('staying inside the folder', () => {
     await rejects({ kind: 'write', path: '.GIT/config', content: 'x' }, /does not touch .GIT/)
     assert.deepEqual(await undo.listFiles(), ['docs/a.txt', 'docs/deep/b.bin', 'readme.md'])
   })
+  test('keeps passwords in .env files away from the agent', async () => {
+    await mkdir(at('api'))
+    for (const file of ['.env', 'api/.env.local', '.env.example']) await writeFile(at(file), 'SECRET=1')
+    for (const file of ['.env', 'api/.env.local', '.ENV']) {
+      await assert.rejects(undo.readFile(file), /does not touch .env/i)
+      await rejects({ kind: 'move', from: file, to: 'x' }, /does not touch .env/i)
+    }
+    assert.equal(await undo.readFile('.env.example'), 'SECRET=1')
+    assert.ok(!(await undo.listFiles()).some((file) => /\.env(\.local)?$/.test(file)))
+  })
+  test('knows other spellings of a name on Windows', { skip: process.platform !== 'win32' }, async () => {
+    await mkdir(at('.git'))
+    await writeFile(at('.git/config'), 'x')
+    for (const file of ['.git./config', '.git /config', '.git::$INDEX_ALLOCATION/config', 'readme.md:hidden']) {
+      await rejects({ kind: 'write', path: file, content: 'y' }, /not a name/)
+    }
+    // Some disks give every long name a short one too.
+    await assert.rejects(undo.readFile('GIT~1/config'))
+    assert.equal(await undo.readFile('README.MD'), 'hello\n')
+  })
   test('explains simple mistakes', async () => {
     await rejects({ kind: 'delete', path: 'nope' }, /no file at nope/)
     await rejects({ kind: 'write', path: 'docs', content: 'x' }, /docs is a folder/)

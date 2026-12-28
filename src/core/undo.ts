@@ -24,7 +24,7 @@ export interface Options extends PostgresOptions {
   database?: Database
   disk?: Disk
   store: Store
-  /** Approve changes that touch at most this many rows or files without asking. */
+  /** Approve changes that touch at most this many rows or files without asking. Dropping a table always asks. */
   autoApprove?: number
 }
 
@@ -115,7 +115,7 @@ export class AgentUndo {
         Object.assign(action, { status: 'refused', problem })
       }
       await this.#save(saved)
-      if (action.status === 'pending' && action.size <= this.#autoApprove) {
+      if (action.status === 'pending' && action.preview?.kind !== 'drop' && action.size <= this.#autoApprove) {
         action.automatic = true
         const result = await this.#apply(saved)
         return { status: action.status, action, ...(result && { result }) }
@@ -228,6 +228,7 @@ export class AgentUndo {
       if (action.request.kind === 'sql') {
         const applied = await this.#needPostgres().apply(action.request.sql, action.fingerprint!, run)
         if (applied.result.names.length) result = applied.result
+        if (applied.preview) action.preview = applied.preview
       } else await this.#needFiles().apply(saved.steps!, 'forward')
       Object.assign(action, { status: 'applied', run, decidedAt: new Date().toISOString() })
       await this.#finish(saved)

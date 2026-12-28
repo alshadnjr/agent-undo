@@ -52,20 +52,20 @@ Any agent that speaks [MCP](https://modelcontextprotocol.io) over HTTP works the
 | `agent-undo start`                 | Looks after a database, a folder, or both      |
 | `agent-undo clean --older-than 30` | Permanently deletes history older than 30 days |
 
-| Option                  | What it does                                                                     |
-| ----------------------- | -------------------------------------------------------------------------------- |
-| `--auto-approve 5`      | Doesn't ask about changes to 5 rows or files, or fewer. They can still be undone |
-| `--max-rows 10000`      | Refuses changes to more rows than this                                           |
-| `--port 4280`           | Where the console listens                                                        |
-| `--history .agent-undo` | Where the history is kept                                                        |
+| Option                  | What it does                                                                                                   |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `--auto-approve 5`      | Doesn't ask about changes to 5 rows or files, or fewer. They can still be undone. Dropping a table always asks |
+| `--max-rows 10000`      | Refuses changes to more rows than this                                                                         |
+| `--port 4280`           | Where the console listens                                                                                      |
+| `--history .agent-undo` | Where the history is kept                                                                                      |
 
 ## What it can take back
 
-| It can undo                                                                                  | It refuses                                                        | It can't help with                                                                           |
-| -------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| `INSERT`, `UPDATE`, `DELETE` and `MERGE`, with everything that cascades and triggers set off | `TRUNCATE`, `ALTER`, `setval` and other commands it couldn't undo | Emails, payments and anything else outside the database and the folder                       |
-| `DROP TABLE`, with the rows, indexes and links to other tables                               | Changes to a table that has no primary key                        | An agent that has another way in                                                             |
-| Files that an agent writes, moves or deletes                                                 | More than 10,000 rows or 500 files at once                        | A database function that reaches outside or resets a sequence, because a preview runs it too |
+| It can undo                                                                                  | It refuses                                                                                                                                       | It can't help with                                                                           |
+| -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------- |
+| `INSERT`, `UPDATE`, `DELETE` and `MERGE`, with everything that cascades and triggers set off | `TRUNCATE`, `ALTER`, `setval` and other commands it couldn't undo, and Postgres functions that reach files, other databases or other connections | Emails, payments and anything else outside the database and the folder                       |
+| `DROP TABLE`, with the rows, indexes and links to other tables                               | Changes to a table that has no primary key                                                                                                       | An agent that has another way in                                                             |
+| Files that an agent writes, moves or deletes                                                 | More than 10,000 rows or 500 files at once                                                                                                       | A database function that reaches outside or resets a sequence, because a preview runs it too |
 
 When it isn't sure, it refuses. A refusal says why, and what to do instead.
 
@@ -73,7 +73,7 @@ When it isn't sure, it refuses. A refusal says why, and what to do instead.
 
 **Preview.** It runs the statement in a transaction, writes down every row that changed, and rolls back. That is why the preview includes cascades and triggers: Postgres really did them. It does this twice, to find values such as `now()` that differ every time. The second time it also undoes the change before rolling back, so you are never asked to approve something that Postgres wouldn't take back.
 
-**Approve.** It runs the statement again and compares the result with what you saw. If the data has moved on and the change would now do something else, nothing is saved and you get a new preview.
+**Approve.** It runs the statement again and compares the result with what you saw. If the data has moved on and the change would now do something else, nothing is saved and you get a new preview. Values that differ every time, such as `now()`, are named in the preview, and the console shows the real ones afterwards.
 
 **Undo.** It checks that nobody has edited those rows since. Then it puts the old values back and checks its own work, all in one transaction. If someone has edited them, it stops and tells you which rows.
 
@@ -87,9 +87,10 @@ It adds one schema, `agent_undo`, and one trigger per table. The trigger does no
 
 ## Good to know
 
-- **Who can approve:** only someone with the link from the terminal. Agents get no tool for it, and the console listens on your computer only.
+- **Who can approve:** only someone with the link from the terminal. Agents get no tool for it, and the console listens on your computer only. Any program on your computer can use the agent's address, so it can ask and read, but not approve.
 - **Your data stays with you.** Nothing is sent anywhere. Old rows are kept in your database, and old files in `.agent-undo`. Both can hold customer data, so run `clean` now and then.
-- **The database role** you give it needs to own the tables, because it adds triggers. Use one that can only reach what the agent should.
+- **`.env` files stay hidden** from the agent, because they often hold the database password.
+- **The database role** you give it needs to own the tables, because it adds triggers. Use one that can only reach what the agent should, and not a superuser. An agent can read everything that role can read.
 - **Ids can skip.** A preview uses up a few numbers from a sequence, just as any rolled back insert does in Postgres.
 - **A dropped table keeps its links** while it waits to be cleaned up. Until then, Postgres can refuse to delete rows that it points to.
 - **It is new.** Try it on a copy first, and keep your backups. This is a seatbelt, not a locked door.

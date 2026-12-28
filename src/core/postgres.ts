@@ -24,6 +24,8 @@ export interface Previewed {
 
 export interface Applied {
   result: Columns
+  /** What really happened, including the values that a preview can't know. */
+  preview?: Preview
   size: number
 }
 
@@ -33,6 +35,9 @@ export interface PostgresOptions {
   /** The most rows a read hands back. */
   maxRead?: number
 }
+
+/** Looks like the id of a real run, so that a statement can't tell a preview from the real thing. */
+const rehearsalId = () => `${crypto.randomUUID().slice(0, 8)}-1`
 
 /** What happened to one row from the start of a run to the end of it. */
 interface NetChange {
@@ -78,8 +83,8 @@ export class Postgres {
       const tables = await select(
         connection,
         `select n.nspname as schema, c.relname as name,
-           exists (select 1 from pg_trigger t where t.tgrelid = c.oid and t.tgname = $1)::text as tracked
-         from pg_class c join pg_namespace n on n.oid = c.relnamespace
+           exists (select 1 from pg_catalog.pg_trigger t where t.tgrelid = c.oid and t.tgname = $1)::text as tracked
+         from pg_catalog.pg_class c join pg_catalog.pg_namespace n on n.oid = c.relnamespace
          where c.relkind in ('r', 'p') and not c.relispartition and n.nspname not like 'pg\\_%'
            and n.nspname not in ('information_schema', 'agent_undo', 'agent_undo_trash')
          order by 1, 2`,
@@ -121,8 +126,8 @@ export class Postgres {
         if (statement.kind === 'drop') return await this.#previewDrop(connection, sql, statement)
         await this.#track(connection)
         // Two runs show which values are different every time, such as now().
-        const first = await this.#attempt(connection, sql, 'preview')
-        const second = await this.#attempt(connection, sql, 'preview', ({ changes }) =>
+        const first = await this.#attempt(connection, sql, rehearsalId())
+        const second = await this.#attempt(connection, sql, rehearsalId(), ({ changes }) =>
           this.#rehearse(connection, changes),
         )
         const varies = varying(first.changes, second.changes)
@@ -155,12 +160,16 @@ export class Postgres {
         if (statement.kind === 'drop') return await this.#applyDrop(connection, sql, statement, expected, run)
         await this.#track(connection)
         const varies = new Set<string>(JSON.parse(expected.slice(expected.indexOf(':') + 1)))
+        let preview: Preview | undefined
         const { result, changes } = await this.#attempt(connection, sql, run, async (done, finish) => {
           if (!expected.startsWith(`${await fingerprintOf(done.changes, varies)}:`)) throw stale()
+          if (varies.size) {
+            preview = { kind: 'rows', tables: await this.#describe(connection, done.changes, new Set()) }
+          }
           await connection.query('insert into agent_undo.run (id) values ($1)', [run])
           finish('commit')
         })
-        return { result: this.#columns(result), size: changes.length }
+        return { result: this.#columns(result), size: changes.length, ...(preview && { preview }) }
       } catch (error) {
         throw friendly(error)
       } finally {
@@ -280,6 +289,25 @@ export class Postgres {
       ).map((row) => [row.relation!, Number(row.total)]),
     )
     const total = [...recorded.values()].reduce((sum, count) => sum + count, 0)
+    // The count is only worth something if it was running, so check that it saw the record being written.
+    const [log] = [...after].filter(([, now]) => now.schema === 'agent_undo' && now.name === 'change')
+    if ((log ? log[1].total - (before.get(log[0])?.total ?? 0) : 0) !== total) {
+      throw new UndoError('not-undoable', "This statement changes Agent Undo's own records, so it was not run.")
+    }
+    const [foreign] = await select(
+      connection,
+      `select n.nspname as schema, c.relname as name
+       from pg_catalog.pg_locks l
+       join pg_catalog.pg_class c on c.oid = l.relation
+       join pg_catalog.pg_namespace n on n.oid = c.relnamespace
+       where l.pid = pg_backend_pid() and l.mode = 'RowExclusiveLock' and c.relkind = 'f' limit 1`,
+    )
+    if (foreign) {
+      throw new UndoError(
+        'not-undoable',
+        `This would change ${readable(foreign.schema!, foreign.name!)}, which is kept in another database, so Agent Undo can't record it.`,
+      )
+    }
     for (const [relation, now] of after) {
       const was = before.get(relation)
       const count = now.total - (was?.total ?? 0)
@@ -401,7 +429,7 @@ export class Postgres {
       await sameSettings(connection)
       const plans: TablePlan[] = []
       for (const group of await inOrder(connection, byTable(changes))) plans.push(await plan(connection, group))
-      if (await this.#putBack(connection, plans, changes, 'rehearsal')) return
+      if (await this.#putBack(connection, plans, changes, rehearsalId())) return
     } catch (error) {
       const state = sqlState(error)
       if (!state || PASSING.has(state.slice(0, 2))) throw error
@@ -508,8 +536,8 @@ export class Postgres {
       const [table] = await select(
         connection,
         `select c.oid::text as relation, n.nspname as schema, c.relname as name, c.relkind as kind,
-           (c.relispartition or exists (select 1 from pg_inherits i where i.inhparent = c.oid))::text as family
-         from pg_class c join pg_namespace n on n.oid = c.relnamespace where c.oid = to_regclass($1)`,
+           (c.relispartition or exists (select 1 from pg_catalog.pg_inherits i where i.inhparent = c.oid))::text as family
+         from pg_catalog.pg_class c join pg_catalog.pg_namespace n on n.oid = c.relnamespace where c.oid = to_regclass($1)`,
         [name],
       )
       if (!table) continue
@@ -729,8 +757,8 @@ async function plan(connection: Connection, changes: NetChange[]): Promise<Table
     connection,
     `select a.attname as name, a.attgenerated <> '' as generated, a.attidentity = 'a' as identity,
        coalesce(a.attnum = any(x.indkey::int2[]), false) as key
-     from pg_attribute a
-     left join pg_index x on x.indrelid = a.attrelid and x.indisprimary
+     from pg_catalog.pg_attribute a
+     left join pg_catalog.pg_index x on x.indrelid = a.attrelid and x.indisprimary
      where a.attrelid = $1::text::oid and a.attnum > 0 and not a.attisdropped order by a.attnum`,
     [relation],
   )
@@ -783,7 +811,7 @@ async function differences(connection: Connection, item: TablePlan): Promise<str
 async function inOrder(connection: Connection, groups: NetChange[][]): Promise<NetChange[][]> {
   const links = await select(
     connection,
-    "select distinct conrelid::text as child, confrelid::text as parent from pg_constraint where contype = 'f'",
+    "select distinct conrelid::text as child, confrelid::text as parent from pg_catalog.pg_constraint where contype = 'f'",
   )
   const left = new Map(groups.map((group) => [group[0]!.relation, group]))
   const ordered: NetChange[][] = []
@@ -878,7 +906,7 @@ async function pauseTriggers(connection: Connection, plans: TablePlan[]): Promis
   for (const item of plans) {
     const triggers = await select(
       connection,
-      `select t.tgname as name, t.tgenabled as mode from pg_trigger t
+      `select t.tgname as name, t.tgenabled as mode from pg_catalog.pg_trigger t
        where t.tgrelid = $1::text::oid and not t.tgisinternal and t.tgenabled <> 'D' and t.tgname <> $2`,
       [item.changes[0]!.relation, TRIGGER],
     )

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { FileChange, Row, RowChange, Preview as Shown, TableChange } from '../../../src/core/types.ts'
 import { lines } from './diff.ts'
-import { count } from './words.ts'
+import { count, plain } from './words.ts'
 
 const FIRST = 8
 
@@ -11,7 +11,7 @@ export function Preview({ preview }: { preview: Shown }) {
     return preview.tables.map(({ table, rowCount, rows }) => (
       <section key={table} className="change">
         <h3>
-          {table} <span>the whole table goes, with {count(rowCount, 'row')}</span>
+          {plain(table)} <span>the whole table goes, with {count(rowCount, 'row')}</span>
         </h3>
         <Grid
           label={`Rows in ${table}`}
@@ -44,7 +44,7 @@ function TableView({ table }: { table: TableChange }) {
   return (
     <section className="change">
       <h3>
-        {table.table} <span>{said.join(', ')}</span>
+        {plain(table.table)} <span>{said.join(', ')}</span>
       </h3>
       <Grid label={`Changes in ${table.table}`} columns={columns} rows={all ? rows : rows.slice(0, FIRST)} />
       {left > 0 && !all && (
@@ -55,7 +55,8 @@ function TableView({ table }: { table: TableChange }) {
       {more > 0 && (all || left <= 0) && <p className="aside">And {count(more, 'more row')} not listed here.</p>}
       {varies.length > 0 && (
         <p className="aside">
-          {varies.join(', ')} will get a new value when it runs, such as the current time or the next free id.
+          {plain(varies.join(', '))} will get a different value when it runs, such as the current time or the next free
+          id. The statement says how it is worked out.
         </p>
       )}
     </section>
@@ -71,7 +72,7 @@ function Grid({ label, columns, rows }: { label: string; columns: string[]; rows
           <tr>
             {columns.map((column) => (
               <th key={column} scope="col">
-                {column}
+                {plain(column)}
               </th>
             ))}
           </tr>
@@ -93,7 +94,10 @@ function Grid({ label, columns, rows }: { label: string; columns: string[]; rows
 }
 
 function CellView({ before, after, column }: { before: Row | undefined; after: Row | undefined; column: string }) {
-  const show = (row: Row) => row[column] ?? <i>null</i>
+  const show = (row: Row) => {
+    const value = row[column]
+    return value == null ? <i>null</i> : plain(value)
+  }
   if (before && after && before[column] !== after[column]) {
     return (
       <>
@@ -112,7 +116,7 @@ function FileView({ file }: { file: FileChange }) {
   return (
     <section className="change">
       <h3>
-        {path} <span>{{ create: 'new file', edit: 'edited', delete: 'deleted' }[op]}</span>
+        {plain(path)} <span>{{ create: 'new file', edit: 'edited', delete: 'deleted' }[op]}</span>
       </h3>
       {readable ? (
         <section className="grid diff" tabIndex={0} aria-label={`Changes in ${path}`} data-lenis-prevent-touch>
@@ -120,7 +124,7 @@ function FileView({ file }: { file: FileChange }) {
             {lines(before ?? '', after ?? '').map((line, i) => (
               <span key={i} className={line.kind}>
                 <b aria-hidden="true">{{ same: ' ', gone: '-', new: '+', skip: ' ' }[line.kind]}</b>
-                {line.text}
+                {plain(line.text)}
                 {'\n'}
               </span>
             ))}

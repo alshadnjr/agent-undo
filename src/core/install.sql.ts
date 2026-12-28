@@ -73,23 +73,23 @@ export const TRIGGER = '!agent_undo'
 export const trackable = `
   select n.nspname as schema, c.relname as name,
     (select json_agg(a.attname order by k.i)
-       from pg_index x
+       from pg_catalog.pg_index x
        cross join lateral unnest(x.indkey::int2[]) with ordinality as k(attnum, i)
-       join pg_attribute a on a.attrelid = c.oid and a.attnum = k.attnum
+       join pg_catalog.pg_attribute a on a.attrelid = c.oid and a.attnum = k.attnum
       where x.indrelid = c.oid and x.indisprimary)::text as key,
     encode(t.tgargs, 'hex') as args
-  from pg_class c
-  join pg_namespace n on n.oid = c.relnamespace
-  left join pg_trigger t on t.tgrelid = c.oid and t.tgname = '${TRIGGER}'
+  from pg_catalog.pg_class c
+  join pg_catalog.pg_namespace n on n.oid = c.relnamespace
+  left join pg_catalog.pg_trigger t on t.tgrelid = c.oid and t.tgname = '${TRIGGER}'
   where c.relkind in ('r', 'p') and not c.relispartition and c.relpersistence <> 't'
     and n.nspname not in ('pg_catalog', 'information_schema', 'agent_undo', 'agent_undo_trash')
     and n.nspname not like 'pg\\_%'
-    and exists (select 1 from pg_index x where x.indrelid = c.oid and x.indisprimary)`
+    and exists (select 1 from pg_catalog.pg_index x where x.indrelid = c.oid and x.indisprimary)`
 
 /** How many rows this transaction has written in each table, counted by Postgres itself. */
 export const written = `
   select relid::text as relation, schemaname as schema, relname as name,
     (n_tup_ins + n_tup_upd + n_tup_del)::text as total,
     (n_tup_upd + n_tup_del)::text as rewritten
-  from pg_stat_xact_all_tables
+  from pg_catalog.pg_stat_xact_all_tables
   where n_tup_ins + n_tup_upd + n_tup_del > 0 and schemaname <> 'pg_toast'`

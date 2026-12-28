@@ -42,7 +42,6 @@ export interface Running {
 export async function serve({ undo, assets, version, port = 4280, patience }: ServerOptions): Promise<Running> {
   const key = randomBytes(24).toString('base64url')
   const streams = new Set<ServerResponse>()
-  let cookie = ''
   let hosts = new Set<string>()
 
   const server = createServer((request, response) => {
@@ -68,18 +67,11 @@ export async function serve({ undo, assets, version, port = 4280, patience }: Se
     const url = new URL(request.url ?? '/', 'http://localhost')
     if (url.pathname === '/mcp') return agent(request, response)
     if (url.pathname.startsWith('/api/')) {
-      if (!allowed(request))
+      if (!allowed(request, url))
         return json(response, 401, { problem: { code: 'failed', message: 'Open the link from the terminal again.' } })
       return api(request, response, url.pathname)
     }
     if (request.method !== 'GET' && request.method !== 'HEAD') return void response.writeHead(405).end()
-    if (url.searchParams.has('key')) {
-      if (equal(url.searchParams.get('key')!, key)) {
-        response.setHeader('Set-Cookie', `${cookie}=${key}; HttpOnly; SameSite=Strict; Path=/`)
-      }
-      // Drops the key from the address bar and the browser history.
-      return void response.writeHead(303, { Location: '/' }).end()
-    }
     return page(url.pathname, response)
   }
 
@@ -154,9 +146,11 @@ export async function serve({ undo, assets, version, port = 4280, patience }: Se
     }
   }
 
-  const allowed = (request: IncomingMessage) => {
-    const found = request.headers.cookie?.split('; ').find((part) => part.startsWith(`${cookie}=`))
-    return found !== undefined && equal(found.slice(cookie.length + 1), key)
+  // Not a cookie: browsers send those to every port, so any other local server could collect the key.
+  const allowed = (request: IncomingMessage, url: URL) => {
+    // A page can't add headers to an event stream, so only that takes the key from its address.
+    const given = url.pathname === '/api/events' ? url.searchParams.get('key') : request.headers['x-agent-undo-key']
+    return typeof given === 'string' && equal(given, key)
   }
   const address = (pathname: string) => `http://127.0.0.1:${(server.address() as AddressInfo).port}${pathname}`
 
@@ -166,11 +160,10 @@ export async function serve({ undo, assets, version, port = 4280, patience }: Se
   })
   const { port: actual } = server.address() as AddressInfo
   hosts = new Set([`127.0.0.1:${actual}`, `localhost:${actual}`])
-  // Cookies ignore the port, so two copies need different names.
-  cookie = `agent_undo_${actual}`
 
   return {
-    url: address(`/?key=${key}`),
+    // Browsers never send the part after the # to a server.
+    url: address(`/#key=${key}`),
     mcp: address('/mcp'),
     close: () =>
       new Promise((resolve) => {

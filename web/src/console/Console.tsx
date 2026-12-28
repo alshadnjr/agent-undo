@@ -5,7 +5,7 @@ import type { Client, Snapshot, Verb } from './client.ts'
 import './console.css'
 import { Preview } from './Preview.tsx'
 import { Tiles } from './Tiles.tsx'
-import { ago, count, effect, STATUS, title } from './words.ts'
+import { ago, count, effect, plain, STATUS, title } from './words.ts'
 
 type Filter = 'all' | 'pending' | 'applied' | 'undone'
 const FILTERS: { value: Filter; label: string }[] = [
@@ -139,14 +139,14 @@ function Detail({ action, actions, client }: { action: Action; actions: Action[]
         <h2>{action.automatic && status === 'applied' ? 'This was approved by your rule' : HEADLINE[status]}</h2>
         {reason && (
           <p className="reason">
-            It says: <q>{reason}</q>
+            It says: <q>{plain(reason)}</q>
           </p>
         )}
         {request.kind === 'sql' ? (
-          <pre className="sql">{request.sql.trim()}</pre>
+          <pre className="sql">{plain(request.sql.trim())}</pre>
         ) : (
           <pre className="sql">
-            {request.kind === 'move' ? `Move ${request.from}\nto   ${request.to}` : title(request)}
+            {request.kind === 'move' ? plain(`Move ${request.from}\nto   ${request.to}`) : title(request)}
           </pre>
         )}
       </header>
@@ -163,11 +163,11 @@ function Detail({ action, actions, client }: { action: Action; actions: Action[]
 
       {problem && (
         <motion.div className="problem" role="alert" initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }}>
-          <p>{problem.message}</p>
+          <p>{plain(problem.message)}</p>
           {problem.items && (
             <ul>
               {problem.items.map((item) => (
-                <li key={item}>{item}</li>
+                <li key={item}>{plain(item)}</li>
               ))}
             </ul>
           )}
