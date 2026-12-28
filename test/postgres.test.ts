@@ -511,7 +511,8 @@ describe('refusing', () => {
     await refused(
       `with one as (select 1) select 1::oid relid, 'public'::name schemaname, 'x'::name relname,
          0 n_tup_ins, 0 n_tup_upd, 0 n_tup_del into temp pg_stat_xact_all_tables from one`,
-      /changes the structure/,
+      // Postgres lists the tables in any order, so either check can be the one that stops it.
+      /changes the structure|would change pg_temp/,
     )
   })
 
