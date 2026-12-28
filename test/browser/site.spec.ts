@@ -84,12 +84,14 @@ test('scrolling tells the story, and scrolling back undoes it', async ({ page })
 })
 
 test('the playground runs the real engine through all four mistakes', async ({ page }) => {
+  test.slow()
   await open(page)
   await page.getByRole('button', { name: 'Start the agent' }).click()
   const approve = page.getByRole('button', { name: 'Approve', exact: true })
   const effect = page.locator('.effect')
 
-  await expect(effect).toHaveText('Deletes 41 in customers and 65 in orders')
+  // Postgres has to start first, and a busy test machine is also drawing the 3D by processor.
+  await expect(effect).toHaveText('Deletes 41 in customers and 65 in orders', { timeout: 60_000 })
   await page.getByRole('button', { name: 'Show 33 more' }).click()
   await expect(page.getByRole('region', { name: 'Changes in customers' }).locator('tbody tr')).toHaveCount(41)
   await approve.click()

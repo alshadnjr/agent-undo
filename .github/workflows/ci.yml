@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, claude/project-thread-o1yu7g]
+    branches: [main]
   pull_request:
   schedule:
     # Every Monday, to notice when something it depends on changes.
