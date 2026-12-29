@@ -3,8 +3,8 @@
 You need Node 22.18 or newer.
 
 ```bash
-git clone https://github.com/alshadnjr/agent-undo
-cd agent-undo
+git clone https://github.com/alshadnjr/undomino
+cd undomino
 npm install
 npm test
 ```
@@ -32,4 +32,4 @@ So a new kind of change needs a test that compares the whole database, or the wh
 
 ## Found a change it gets wrong?
 
-Please [open an issue](https://github.com/alshadnjr/agent-undo/issues) with the table, the statement, and what you expected. That is the most useful thing you can send.
+Please [open an issue](https://github.com/alshadnjr/undomino/issues) with the table, the statement, and what you expected. That is the most useful thing you can send.

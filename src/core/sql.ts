@@ -13,9 +13,9 @@ const KNOWN = new Set(
 const ADVICE: Record<string, string> = {
   TRUNCATE: 'Use DELETE without a WHERE instead. It empties the table too, and it can be undone.',
   DROP: 'Only DROP TABLE can be undone, one or more tables at a time and without CASCADE.',
-  BEGIN: 'Send each statement by itself. Agent Undo runs each one in its own transaction.',
-  START: 'Send each statement by itself. Agent Undo runs each one in its own transaction.',
-  COMMIT: 'There is no transaction to commit. Agent Undo commits a change once it is approved.',
+  BEGIN: 'Send each statement by itself. Undomino runs each one in its own transaction.',
+  START: 'Send each statement by itself. Undomino runs each one in its own transaction.',
+  COMMIT: 'There is no transaction to commit. Undomino commits a change once it is approved.',
   ROLLBACK: 'There is no transaction to roll back. Ask for the change to be undone instead.',
 }
 
@@ -47,16 +47,16 @@ const FORBIDDEN: [RegExp, string][] = [
  * sometimes turns down a harmless statement, but leaves no clever quoting to get past.
  */
 function forbid(text: string): void {
-  if (/\bagent_undo/i.test(text)) {
-    throw new UndoError('not-undoable', "This statement uses Agent Undo's own records, so it was not run.")
+  if (/\bundomino/i.test(text)) {
+    throw new UndoError('not-undoable', "This statement uses Undomino's own records, so it was not run.")
   }
   // U&"set\0076al" is another way to write setval.
   if (/u&"/i.test(text)) {
-    throw new UndoError('not-undoable', 'Agent Undo does not run names written as U&"...". Write the name out instead.')
+    throw new UndoError('not-undoable', 'Undomino does not run names written as U&"...". Write the name out instead.')
   }
   for (const [pattern, why] of FORBIDDEN) {
     const found = pattern.exec(text)?.[0].split(/\s/).at(-1)
-    if (found) throw new UndoError('not-undoable', `Agent Undo won't run a statement with ${found}, because ${why}.`)
+    if (found) throw new UndoError('not-undoable', `Undomino won't run a statement with ${found}, because ${why}.`)
   }
 }
 
@@ -108,7 +108,7 @@ export function classify(sql: string): Statement {
   if (!KNOWN.has(word)) throw new UndoError('failed', `"${word}" is not an SQL command.`)
   throw new UndoError(
     'not-undoable',
-    `Agent Undo can't undo ${word}, so it won't run it. ${ADVICE[word] ?? 'It handles SELECT, INSERT, UPDATE, DELETE, MERGE and DROP TABLE.'}`,
+    `Undomino can't undo ${word}, so it won't run it. ${ADVICE[word] ?? 'It handles SELECT, INSERT, UPDATE, DELETE, MERGE and DROP TABLE.'}`,
   )
 }
 

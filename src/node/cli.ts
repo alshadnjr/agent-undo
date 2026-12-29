@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { playAgent } from '../core/demo.ts'
 import { UndoError } from '../core/types.ts'
-import { AgentUndo } from '../core/undo.ts'
+import { Undomino } from '../core/undo.ts'
 import { openDemo } from './demo.ts'
 import { folder } from './disk.ts'
 import { lock } from './lock.ts'
@@ -16,11 +16,11 @@ import { serve } from './server.ts'
 import { folderStore } from './store.ts'
 
 const HELP = `
-  Agent Undo: an undo button for AI agents
+  Undomino: an undo button for AI agents
 
-  agent-undo demo      Try it with a made-up shop. Nothing of yours is touched.
-  agent-undo start     Look after a database, a folder, or both.
-  agent-undo clean     Permanently delete old history.
+  undomino demo      Try it with a made-up shop. Nothing of yours is touched.
+  undomino start     Look after a database, a folder, or both.
+  undomino clean     Permanently delete old history.
 
   Options for start
     --database <url>       A Postgres address. DATABASE_URL works too.
@@ -33,7 +33,7 @@ const HELP = `
 
   Options for all
     --port <n>             Where the console listens. (default: 4280)
-    --history <path>       Where the history is kept. (default: .agent-undo)
+    --history <path>       Where the history is kept. (default: .undomino)
     --help, --version
 `
 
@@ -48,7 +48,7 @@ async function main(): Promise<void> {
       database: { type: 'string' },
       folder: { type: 'string' },
       port: { type: 'string' },
-      history: { type: 'string', default: '.agent-undo' },
+      history: { type: 'string', default: '.undomino' },
       'auto-approve': { type: 'string' },
       'max-rows': { type: 'string' },
       'older-than': { type: 'string' },
@@ -59,7 +59,7 @@ async function main(): Promise<void> {
   if (values.version) return console.log(version)
   const [command, ...rest] = positionals
   if (values.help || !command) return console.log(HELP)
-  if (rest.length) throw new UndoError('failed', `Unexpected "${rest[0]}". Try agent-undo --help.`)
+  if (rest.length) throw new UndoError('failed', `Unexpected "${rest[0]}". Try undomino --help.`)
   const port = whole('port', values.port) ?? 4280
 
   if (command === 'demo') {
@@ -79,7 +79,7 @@ async function main(): Promise<void> {
     if (!url && !values.folder) {
       throw new UndoError(
         'failed',
-        'Tell it what to look after, with --database, --folder, or both. To try it first, run agent-undo demo.',
+        'Tell it what to look after, with --database, --folder, or both. To try it first, run undomino demo.',
       )
     }
     const { undo, close } = await open(history, url, values.folder, {
@@ -91,12 +91,12 @@ async function main(): Promise<void> {
       throw error
     })
     console.log(`
-  Agent Undo is running.
+  Undomino is running.
 
   For you:         ${running.url}
   For your agent:  ${running.mcp}
 
-  Claude Code:     claude mcp add --transport http agent-undo ${running.mcp}
+  Claude Code:     claude mcp add --transport http undomino ${running.mcp}
 `)
     if (undo.untracked.length) {
       console.log(
@@ -110,7 +110,7 @@ async function main(): Promise<void> {
   if (command === 'clean') {
     const days = whole('older-than', values['older-than'])
     if (days === undefined)
-      throw new UndoError('failed', 'Say how much to keep, for example: agent-undo clean --older-than 30')
+      throw new UndoError('failed', 'Say how much to keep, for example: undomino clean --older-than 30')
     const { undo, close } = await open(history, url, values.folder ?? '.')
     try {
       const old = undo.list().some((action) => action.request.kind === 'sql')
@@ -126,7 +126,7 @@ async function main(): Promise<void> {
     }
     return
   }
-  throw new UndoError('failed', `There is no command "${command}". Try agent-undo --help.`)
+  throw new UndoError('failed', `There is no command "${command}". Try undomino --help.`)
 }
 
 async function open(
@@ -139,7 +139,7 @@ async function open(
   const release = await lock(history)
   const database = url ? postgres(url) : undefined
   try {
-    const undo = await AgentUndo.open({
+    const undo = await Undomino.open({
       ...(database && { database }),
       ...(root && { disk: await folder(root, history) }),
       store: await folderStore(history),
@@ -160,7 +160,7 @@ async function open(
   }
 }
 
-async function listen(undo: AgentUndo, port: number): Promise<Running> {
+async function listen(undo: Undomino, port: number): Promise<Running> {
   try {
     return await serve({ undo, assets, version, port })
   } catch (error) {

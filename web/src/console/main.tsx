@@ -17,12 +17,12 @@ function Page() {
     [client],
   )
   useEffect(() => {
-    document.title = waiting ? `(${waiting}) Agent Undo` : 'Agent Undo'
+    document.title = waiting ? `(${waiting}) Undomino` : 'Undomino'
   }, [waiting])
   return (
     <>
       <header className="bar">
-        <h1>Agent Undo</h1>
+        <h1>Undomino</h1>
         <p>{waiting ? `${count(waiting, 'change')} waiting for you` : 'Nothing is waiting for you'}</p>
       </header>
       <main>
@@ -37,11 +37,11 @@ function Welcome({ snapshot: { mcp, handles, untracked } }: { snapshot: Snapshot
   return (
     <div className="welcome">
       <h2>Ready for your agent</h2>
-      <p>Agent Undo is looking after {covers}. Changes show up here as soon as an agent asks for one.</p>
+      <p>Undomino is looking after {covers}. Changes show up here as soon as an agent asks for one.</p>
       {mcp && (
         <>
           <p>To connect Claude Code, run:</p>
-          <pre>claude mcp add --transport http agent-undo {mcp}</pre>
+          <pre>claude mcp add --transport http undomino {mcp}</pre>
           <p>For any other agent that speaks MCP, use this address:</p>
           <pre>{mcp}</pre>
         </>

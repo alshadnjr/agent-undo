@@ -6,7 +6,7 @@ import type { AddressInfo } from 'node:net'
 import path from 'node:path'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
 import { UndoError } from '../core/types.ts'
-import type { AgentUndo } from '../core/undo.ts'
+import type { Undomino } from '../core/undo.ts'
 import { mcpServer } from './mcp.ts'
 
 const TYPES: Record<string, string> = {
@@ -18,7 +18,7 @@ const TYPES: Record<string, string> = {
 }
 
 export interface ServerOptions {
-  undo: AgentUndo
+  undo: Undomino
   /** The built console page. */
   assets: string
   version: string
@@ -149,7 +149,7 @@ export async function serve({ undo, assets, version, port = 4280, patience }: Se
   // Not a cookie: browsers send those to every port, so any other local server could collect the key.
   const allowed = (request: IncomingMessage, url: URL) => {
     // A page can't add headers to an event stream, so only that takes the key from its address.
-    const given = url.pathname === '/api/events' ? url.searchParams.get('key') : request.headers['x-agent-undo-key']
+    const given = url.pathname === '/api/events' ? url.searchParams.get('key') : request.headers['x-undomino-key']
     return typeof given === 'string' && equal(given, key)
   }
   const address = (pathname: string) => `http://127.0.0.1:${(server.address() as AddressInfo).port}${pathname}`

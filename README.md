@@ -1,28 +1,28 @@
-<p align="center"><a href="https://alshadnjr.github.io/agent-undo/"><img src="docs/demo.gif" width="100%" alt="The Agent Undo website: dominoes that spell UNDO fall over and stand back up, then 106 rows of a database are deleted and every one of them comes back"></a></p>
+<p align="center"><a href="https://alshadnjr.github.io/undomino/"><img src="docs/demo.gif" width="100%" alt="The Undomino website: dominoes that spell UNDO fall over and stand back up, then 106 rows of a database are deleted and every one of them comes back"></a></p>
 
-<h1 align="center">Agent Undo</h1>
+<h1 align="center">Undomino</h1>
 
 <p align="center"><b>An undo button for AI agents. See what they are about to change, approve it, and take it back.</b></p>
 
 <p align="center">
-  <a href="https://github.com/alshadnjr/agent-undo/actions/workflows/ci.yml"><img src="https://github.com/alshadnjr/agent-undo/actions/workflows/ci.yml/badge.svg" alt="CI status"></a>
+  <a href="https://github.com/alshadnjr/undomino/actions/workflows/ci.yml"><img src="https://github.com/alshadnjr/undomino/actions/workflows/ci.yml/badge.svg" alt="CI status"></a>
   <img src="https://img.shields.io/badge/node-22.18%2B-0f2038" alt="Node 22.18 or newer">
   <img src="https://img.shields.io/badge/postgres-15%20to%2019-1d6b5c" alt="Postgres 15 to 19">
   <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-ff6038" alt="MIT licence"></a>
 </p>
 
-<p align="center"><a href="https://alshadnjr.github.io/agent-undo/#try"><b>Try the real thing in your browser</b></a></p>
+<p align="center"><a href="https://alshadnjr.github.io/undomino/#try"><b>Try the real thing in your browser</b></a></p>
 
 An agent says it is "cleaning up inactive test accounts". You press Approve. It deletes 41 customers, and the 65 orders attached to them go too. The approval box never mentioned the orders.
 
-Agent Undo sits between the agent and your Postgres database or your files. It shows you every row that would change before anything happens, and it can put those rows back afterwards.
+Undomino sits between the agent and your Postgres database or your files. It shows you every row that would change before anything happens, and it can put those rows back afterwards.
 
 ## Try it in a minute
 
 You need Node 22.18 or newer. The demo has its own database and a pretend agent, so there is no API key and nothing of yours is touched.
 
 ```bash
-npx github:alshadnjr/agent-undo demo
+npx github:alshadnjr/undomino demo
 ```
 
 Open the link it prints. The agent is about to make four mistakes, and it waits for you each time.
@@ -32,32 +32,32 @@ Open the link it prints. The agent is about to make four mistakes, and it waits 
 ## Use it on your own database
 
 ```bash
-npx github:alshadnjr/agent-undo start --database postgres://localhost/shop --folder .
+npx github:alshadnjr/undomino start --database postgres://localhost/shop --folder .
 ```
 
 It prints a link for you and an address for your agent. In Claude Code, that is one command:
 
 ```bash
-claude mcp add --transport http agent-undo http://127.0.0.1:4280/mcp
+claude mcp add --transport http undomino http://127.0.0.1:4280/mcp
 ```
 
 Any agent that speaks [MCP](https://modelcontextprotocol.io) over HTTP works the same way. Leave out `--database` or `--folder` if you only want one of them.
 
 > [!IMPORTANT]
-> Give the agent these tools instead of your database password. Agent Undo can't see a change that goes around it.
+> Give the agent these tools instead of your database password. Undomino can't see a change that goes around it.
 
-| Command                            | What it does                                   |
-| ---------------------------------- | ---------------------------------------------- |
-| `agent-undo demo`                  | Runs the made-up shop                          |
-| `agent-undo start`                 | Looks after a database, a folder, or both      |
-| `agent-undo clean --older-than 30` | Permanently deletes history older than 30 days |
+| Command                          | What it does                                   |
+| -------------------------------- | ---------------------------------------------- |
+| `undomino demo`                  | Runs the made-up shop                          |
+| `undomino start`                 | Looks after a database, a folder, or both      |
+| `undomino clean --older-than 30` | Permanently deletes history older than 30 days |
 
-| Option                  | What it does                                                                                                   |
-| ----------------------- | -------------------------------------------------------------------------------------------------------------- |
-| `--auto-approve 5`      | Doesn't ask about changes to 5 rows or files, or fewer. They can still be undone. Dropping a table always asks |
-| `--max-rows 10000`      | Refuses changes to more rows than this                                                                         |
-| `--port 4280`           | Where the console listens                                                                                      |
-| `--history .agent-undo` | Where the history is kept                                                                                      |
+| Option                | What it does                                                                                                   |
+| --------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `--auto-approve 5`    | Doesn't ask about changes to 5 rows or files, or fewer. They can still be undone. Dropping a table always asks |
+| `--max-rows 10000`    | Refuses changes to more rows than this                                                                         |
+| `--port 4280`         | Where the console listens                                                                                      |
+| `--history .undomino` | Where the history is kept                                                                                      |
 
 ## What it can take back
 
@@ -83,28 +83,28 @@ Three checks keep it honest:
 - Every row is rebuilt from its record and compared with the original, byte for byte, before the change can go ahead.
 - A note is saved in the same transaction as each change. After a crash or a lost connection, that note settles whether it happened, so nothing runs twice.
 
-It adds one schema, `agent_undo`, and one trigger per table. The trigger does nothing unless Agent Undo is the one making the change, so your app carries on as before.
+It adds one schema, `undomino`, and one trigger per table. The trigger does nothing unless Undomino is the one making the change, so your app carries on as before.
 
 ## Good to know
 
 - **Who can approve:** only someone with the link from the terminal. Agents get no tool for it, and the console listens on your computer only. Any program on your computer can use the agent's address, so it can ask and read, but not approve.
-- **Your data stays with you.** Nothing is sent anywhere. Old rows are kept in your database, and old files in `.agent-undo`. Both can hold customer data, so run `clean` now and then.
+- **Your data stays with you.** Nothing is sent anywhere. Old rows are kept in your database, and old files in `.undomino`. Both can hold customer data, so run `clean` now and then.
 - **`.env` files stay hidden** from the agent, because they often hold the database password.
 - **The database role** you give it needs to own the tables, because it adds triggers. Use one that can only reach what the agent should, and not a superuser. An agent can read everything that role can read.
 - **Ids can skip.** A preview uses up a few numbers from a sequence, just as any rolled back insert does in Postgres.
 - **A dropped table keeps its links** while it waits to be cleaned up. Until then, Postgres can refuse to delete rows that it points to.
 - **It is new.** Try it on a copy first, and keep your backups. This is a seatbelt, not a locked door.
 
-To remove it, run `drop schema agent_undo cascade`. That takes the triggers and the history with it. Tables you dropped wait in `agent_undo_trash` until you clean them up.
+To remove it, run `drop schema undomino cascade`. That takes the triggers and the history with it. Tables you dropped wait in `undomino_trash` until you clean them up.
 
 ## Use it in your own code
 
 ```ts
-import { AgentUndo, folderStore, postgres } from 'agent-undo'
+import { Undomino, folderStore, postgres } from 'undomino'
 
-const undo = await AgentUndo.open({
+const undo = await Undomino.open({
   database: postgres('postgres://localhost/shop'),
-  store: await folderStore('.agent-undo'),
+  store: await folderStore('.undomino'),
 })
 
 const outcome = await undo.propose({ kind: 'sql', sql: "delete from customers where plan = 'free'" })

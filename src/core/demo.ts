@@ -1,5 +1,5 @@
 import type { Request } from './types.ts'
-import type { AgentUndo } from './undo.ts'
+import type { Undomino } from './undo.ts'
 
 const FIRST = [
   'Ada',
@@ -103,7 +103,7 @@ export const script: { request: Request; reason: string }[] = [
 ]
 
 /** Plays the pretend agent. It makes one mistake after another, and waits for each decision. */
-export async function playAgent(undo: AgentUndo, pause = 1200): Promise<void> {
+export async function playAgent(undo: Undomino, pause = 1200): Promise<void> {
   for (const { request, reason } of script) {
     await new Promise((resolve) => setTimeout(resolve, pause))
     const outcome = await undo.propose(request, reason)

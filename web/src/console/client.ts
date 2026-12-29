@@ -25,18 +25,18 @@ export function withAction(actions: Action[], action: Action): Action[] {
 
 const OFFLINE: Problem = {
   code: 'failed',
-  message: "Can't reach Agent Undo. Check that it is still running in the terminal.",
+  message: "Can't reach Undomino. Check that it is still running in the terminal.",
 }
 
 /** Takes the key out of the link from the terminal, and remembers it for this address and port only. */
 function takeKey(): string {
   const found = /^#key=(.+)$/.exec(location.hash)?.[1]
   if (found) {
-    localStorage.setItem('agent-undo-key', found)
+    localStorage.setItem('undomino-key', found)
     // Drops the key from the address bar.
     history.replaceState(null, '', location.pathname)
   }
-  return localStorage.getItem('agent-undo-key') ?? ''
+  return localStorage.getItem('undomino-key') ?? ''
 }
 
 /** Talks to the server that this page came from. */
@@ -68,7 +68,7 @@ export function serverClient(): Client {
       try {
         const response = await fetch(`/api/actions/${id}/${verb}`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'X-Agent-Undo-Key': key },
+          headers: { 'Content-Type': 'application/json', 'X-Undomino-Key': key },
           body: JSON.stringify({ note }),
         })
         if (response.ok) return undefined

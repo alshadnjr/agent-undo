@@ -14,7 +14,7 @@ export async function lock(directory: string): Promise<() => Promise<void>> {
     }
     const owner = Number(await readFile(file, 'utf8').catch(() => ''))
     if (owner && owner !== process.pid && isRunning(owner)) {
-      throw new UndoError('failed', `Agent Undo is already running here (process ${owner}). Stop it first.`)
+      throw new UndoError('failed', `Undomino is already running here (process ${owner}). Stop it first.`)
     }
     // Left behind by a crash.
     await rm(file, { force: true })

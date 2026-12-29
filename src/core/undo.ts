@@ -32,7 +32,7 @@ export interface Options extends PostgresOptions {
  * The whole life of a change: an agent proposes it, a person approves or blocks it,
  * and an approved change can be undone later.
  */
-export class AgentUndo {
+export class Undomino {
   readonly #postgres?: Postgres
   readonly #files?: Files
   readonly #store: Store
@@ -50,8 +50,8 @@ export class AgentUndo {
     if (options.disk) this.#files = new Files(options.disk, options.store)
   }
 
-  static async open(options: Options): Promise<AgentUndo> {
-    const undo = new AgentUndo(options)
+  static async open(options: Options): Promise<Undomino> {
+    const undo = new Undomino(options)
     if (undo.#postgres) undo.untracked = (await undo.#postgres.install()).untracked
     for (const saved of await options.store.load()) undo.#saved.set(saved.action.id, saved)
     await undo.#recover()
@@ -320,7 +320,7 @@ export class AgentUndo {
    * after Postgres commits. So this checks, rather than let a person approve it twice.
    */
   async #landed(saved: Saved, error: unknown): Promise<boolean> {
-    // Agent Undo's own refusals, and errors in files, always leave everything as it was.
+    // Undomino's own refusals, and errors in files, always leave everything as it was.
     if (saved.action.request.kind !== 'sql' || asUndoError(error).problem.code !== 'failed') return false
     let landed: boolean
     try {
@@ -368,12 +368,12 @@ export class AgentUndo {
   }
 
   #needPostgres(): Postgres {
-    if (!this.#postgres) throw new UndoError('failed', 'Agent Undo was started without a database.')
+    if (!this.#postgres) throw new UndoError('failed', 'Undomino was started without a database.')
     return this.#postgres
   }
 
   #needFiles(): Files {
-    if (!this.#files) throw new UndoError('failed', 'Agent Undo was started without a folder.')
+    if (!this.#files) throw new UndoError('failed', 'Undomino was started without a folder.')
     return this.#files
   }
 }

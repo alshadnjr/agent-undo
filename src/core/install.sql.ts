@@ -1,19 +1,19 @@
 /**
- * Everything Agent Undo adds to a database. It lives in its own schema, plus one
- * trigger per table that does nothing unless Agent Undo itself is making a change.
+ * Everything Undomino adds to a database. It lives in its own schema, plus one
+ * trigger per table that does nothing unless Undomino itself is making a change.
  */
 export const install = [
-  'create schema if not exists agent_undo',
+  'create schema if not exists undomino',
 
   // One row per change that was committed. It is written in the same transaction as
   // the change, so after a crash it says for certain whether the change happened.
-  `create table if not exists agent_undo.run (
+  `create table if not exists undomino.run (
     id text primary key,
     at timestamptz not null default now(),
     dropped json
   )`,
 
-  `create table if not exists agent_undo.change (
+  `create table if not exists undomino.change (
     id bigint generated always as identity primary key,
     run text not null,
     relation oid not null,
@@ -24,12 +24,12 @@ export const install = [
     before json,
     after json
   )`,
-  'create index if not exists change_run on agent_undo.change (run, id)',
+  'create index if not exists change_run on undomino.change (run, id)',
 
   // Rows are kept as JSON because it survives being read back by people and by code.
   // Not every value survives the trip, so each row is rebuilt and compared byte for
   // byte before the change is allowed to go ahead.
-  `create or replace function agent_undo.capture() returns trigger
+  `create or replace function undomino.capture() returns trigger
   language plpgsql security definer
   set search_path = pg_catalog, pg_temp
   set timezone = 'UTC' set datestyle = 'ISO, YMD' set intervalstyle = 'postgres'
@@ -58,8 +58,8 @@ export const install = [
       select json_agg(new_row ->> name order by i)::text into new_key
         from unnest(tg_argv) with ordinality as k(name, i);
     end if;
-    insert into agent_undo.change (run, relation, table_schema, table_name, key_before, key_after, before, after)
-      values (current_setting('agent_undo.run'), tg_relid, tg_table_schema, tg_table_name,
+    insert into undomino.change (run, relation, table_schema, table_name, key_before, key_after, before, after)
+      values (current_setting('undomino.run'), tg_relid, tg_table_schema, tg_table_name,
               old_key, new_key, old_row, new_row);
     return null;
   end
@@ -67,7 +67,7 @@ export const install = [
 ]
 
 /** Sorts before every other trigger name, so a row is recorded before other triggers react to it. */
-export const TRIGGER = '!agent_undo'
+export const TRIGGER = '!undomino'
 
 /** Ordinary tables with a primary key, and the trigger arguments each one has now. */
 export const trackable = `
@@ -82,7 +82,7 @@ export const trackable = `
   join pg_catalog.pg_namespace n on n.oid = c.relnamespace
   left join pg_catalog.pg_trigger t on t.tgrelid = c.oid and t.tgname = '${TRIGGER}'
   where c.relkind in ('r', 'p') and not c.relispartition and c.relpersistence <> 't'
-    and n.nspname not in ('pg_catalog', 'information_schema', 'agent_undo', 'agent_undo_trash')
+    and n.nspname not in ('pg_catalog', 'information_schema', 'undomino', 'undomino_trash')
     and n.nspname not like 'pg\\_%'
     and exists (select 1 from pg_catalog.pg_index x where x.indrelid = c.oid and x.indisprimary)`
 

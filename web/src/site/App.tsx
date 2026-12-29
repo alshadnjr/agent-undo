@@ -23,7 +23,7 @@ const STORY = [
     title: 'You see what would go',
     body: (
       <>
-        {LOST.customers} customers, plus the {LOST.orders} orders that belong to them. Agent Undo ran the change, wrote
+        {LOST.customers} customers, plus the {LOST.orders} orders that belong to them. Undomino ran the change, wrote
         down every row it touched, and rolled it back.
       </>
     ),
@@ -41,7 +41,7 @@ const STORY = [
 const CHECKS = [
   {
     title: 'Every row is counted',
-    body: 'Postgres keeps its own count of the rows it writes. If Agent Undo’s record is even one row short, the change is cancelled.',
+    body: 'Postgres keeps its own count of the rows it writes. If Undomino’s record is even one row short, the change is cancelled.',
   },
   {
     title: 'You get what you approved',

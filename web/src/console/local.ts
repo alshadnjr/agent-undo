@@ -3,7 +3,7 @@ import { playAgent, shop, shopFiles } from '../../../src/core/demo.ts'
 import { memoryDisk, memoryStore } from '../../../src/core/memory.ts'
 import { pglite } from '../../../src/core/pglite.ts'
 import { UndoError } from '../../../src/core/types.ts'
-import { AgentUndo } from '../../../src/core/undo.ts'
+import { Undomino } from '../../../src/core/undo.ts'
 import type { Client, Snapshot } from './client.ts'
 import { withAction } from './client.ts'
 
@@ -11,7 +11,7 @@ import { withAction } from './client.ts'
 export async function localClient(pause: number): Promise<Client> {
   const database = await PGlite.create()
   await database.exec(shop())
-  const undo = await AgentUndo.open({ database: pglite(database), disk: memoryDisk(shopFiles), store: memoryStore() })
+  const undo = await Undomino.open({ database: pglite(database), disk: memoryDisk(shopFiles), store: memoryStore() })
   let snapshot: Snapshot = { actions: [], handles: undo.handles, untracked: undo.untracked, connected: true }
   const listeners = new Set<(snapshot: Snapshot) => void>()
   undo.onChange((action) => {

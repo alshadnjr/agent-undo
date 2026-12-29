@@ -1,7 +1,7 @@
 # Dependencies and builds
 node_modules/
 /dist/
-.agent-undo/
+.undomino/
 /site/
 .venv/
 __pycache__/

@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict'
 import { after, before, beforeEach, describe, test } from 'node:test'
 import type { Action, Database, Preview } from '../src/core/index.ts'
-import { AgentUndo, memoryStore, UndoError } from '../src/core/index.ts'
+import { memoryStore, UndoError, Undomino } from '../src/core/index.ts'
 import type { TestDatabase } from './databases.ts'
 import { testDatabase } from './databases.ts'
 
 const SHOP = `
-  drop schema if exists agent_undo cascade;
-  drop schema if exists agent_undo_trash cascade;
+  drop schema if exists undomino cascade;
+  drop schema if exists undomino_trash cascade;
   drop schema public cascade;
   create schema public;
   create table customers (
@@ -35,7 +35,7 @@ const SHOP = `
 `
 
 let db: TestDatabase
-let undo: AgentUndo
+let undo: Undomino
 
 before(async () => {
   db = await testDatabase()
@@ -47,7 +47,7 @@ after(async () => {
 beforeEach(async () => {
   await undo?.close()
   await db.exec(SHOP)
-  undo = await AgentUndo.open({ database: db.reopen(), store: memoryStore() })
+  undo = await Undomino.open({ database: db.reopen(), store: memoryStore() })
 })
 
 async function propose(sql: string): Promise<Action> {
@@ -199,7 +199,7 @@ describe('approving', () => {
 
   test('goes ahead by itself under the limit, and asks above it', async () => {
     await undo.close()
-    undo = await AgentUndo.open({ database: db.reopen(), store: memoryStore(), autoApprove: 1 })
+    undo = await Undomino.open({ database: db.reopen(), store: memoryStore(), autoApprove: 1 })
     const small = await propose("update customers set plan = 'pro' where id = 2")
     assert.deepEqual([small.status, small.automatic], ['applied', true])
     assert.equal((await propose("update customers set plan = 'x'")).status, 'pending')
@@ -207,7 +207,7 @@ describe('approving', () => {
 
   test('always asks before it drops a table, whatever the limit', async () => {
     await undo.close()
-    undo = await AgentUndo.open({ database: db.reopen(), store: memoryStore(), autoApprove: 100 })
+    undo = await Undomino.open({ database: db.reopen(), store: memoryStore(), autoApprove: 100 })
     assert.equal((await propose('drop table notes')).status, 'pending')
   })
 
@@ -490,21 +490,21 @@ describe('refusing', () => {
 
   test('attempts to switch the recording off, or to edit it', async () => {
     await refused(
-      "with off as materialized (select set_config('agent_undo.run', '', true)) delete from notes using off where id > 0",
+      "with off as materialized (select set_config('undomino.run', '', true)) delete from notes using off where id > 0",
       /own records/,
     )
     await refused("select set_config('track_counts', 'off', true)", /set_config, because it could switch off/)
     await refused("update pg_settings set setting = 'off' where name = 'track_counts'", /pg_settings/)
     const action = await run('delete from notes where id = 1')
-    await refused('delete from agent_undo.change', /own records/)
-    await refused("update agent_undo.run set id = 'x'", /own records/)
+    await refused('delete from undomino.change', /own records/)
+    await refused("update undomino.run set id = 'x'", /own records/)
     await undo.undo(action.id)
   })
 
   test('a made-up record that hides what really changed', async () => {
     await refused(
-      `insert into agent_undo.change (run, relation, table_schema, table_name)
-       select current_setting('agent_undo.run'), 'log'::regclass, 'public', 'log'`,
+      `insert into undomino.change (run, relation, table_schema, table_name)
+       select current_setting('undomino.run'), 'log'::regclass, 'public', 'log'`,
       /own records/,
     )
     // A temporary table with the name of Postgres's own counter must not be mistaken for it.
@@ -541,7 +541,7 @@ describe('refusing', () => {
 
   test('more rows than the limit', async () => {
     await undo.close()
-    undo = await AgentUndo.open({ database: db.reopen(), store: memoryStore(), maxRows: 2 })
+    undo = await Undomino.open({ database: db.reopen(), store: memoryStore(), maxRows: 2 })
     await refused('delete from orders', /3 rows. The limit is 2/)
   })
 })
@@ -560,7 +560,7 @@ describe('surviving a crash', () => {
     test(`that comes just ${when} the change is committed`, async () => {
       const store = memoryStore()
       await undo.close()
-      undo = await AgentUndo.open({ database: db.reopen(), store })
+      undo = await Undomino.open({ database: db.reopen(), store })
       const start = await everything()
       const action = await propose('delete from notes')
       // Keep what is on disk from the moment before the change starts.
@@ -575,7 +575,7 @@ describe('surviving a crash', () => {
       else await save({ action: { ...action, runs: 1, running: { id: `${action.id}-1`, doing: 'apply' } } })
       store.save = save
       await undo.close()
-      undo = await AgentUndo.open({ database: db.reopen(), store })
+      undo = await Undomino.open({ database: db.reopen(), store })
       const found = undo.get(action.id)
       assert.equal(found.status, when === 'after' ? 'applied' : 'pending')
       assert.equal(found.running, undefined)
@@ -611,7 +611,7 @@ describe('surviving a crash', () => {
         },
       }
       await undo.close()
-      undo = await AgentUndo.open({ database: flaky, store: memoryStore() })
+      undo = await Undomino.open({ database: flaky, store: memoryStore() })
       const start = await everything()
       const action = await propose('update customers set balance = balance + 1')
 
@@ -648,7 +648,7 @@ describe('surviving a crash', () => {
     )
     assert.throws(() => undo.get(dropped.id))
     const left = await db.dump(
-      "(select 1 from pg_class c where c.relnamespace = 'agent_undo_trash'::regnamespace and c.relkind = 'r')",
+      "(select 1 from pg_class c where c.relnamespace = 'undomino_trash'::regnamespace and c.relkind = 'r')",
     )
     assert.deepEqual(left, [])
   })

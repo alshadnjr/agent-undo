@@ -7,7 +7,7 @@ import { postgres } from '../src/node/pg.ts'
 
 export interface TestDatabase {
   database: Database
-  /** Runs SQL behind Agent Undo's back, the way another app would. */
+  /** Runs SQL behind Undomino's back, the way another app would. */
   exec(sql: string): Promise<void>
   /** Every row of a table as text, in a fixed order. */
   dump(table: string): Promise<string[]>
@@ -32,7 +32,7 @@ export async function testDatabase(): Promise<TestDatabase> {
       end: () => lite.close(),
     }
   }
-  const name = `agent_undo_test_${randomUUID().replaceAll('-', '')}`
+  const name = `undomino_test_${randomUUID().replaceAll('-', '')}`
   const admin = new pg.Client({ connectionString: server })
   await admin.connect()
   await admin.query(`create database ${name}`)

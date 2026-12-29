@@ -1,12 +1,12 @@
 import { fileURLToPath } from 'node:url'
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
-import type { AgentUndo } from '../../src/core/index.ts'
+import type { Undomino } from '../../src/core/index.ts'
 import { openDemo } from '../../src/node/demo.ts'
 import type { Running } from '../../src/node/server.ts'
 import { serve } from '../../src/node/server.ts'
 
-let undo: AgentUndo
+let undo: Undomino
 let running: Running
 let close: () => Promise<void>
 const assets = fileURLToPath(new URL('../../dist/console', import.meta.url))
@@ -31,7 +31,7 @@ test('shows how to connect, then every change as it comes in', async ({ page }) 
     '<img src=x onerror=alert(1)>',
   )
   await expect(page.getByText('<img src=x onerror=alert(1)>')).toBeVisible()
-  await expect(page).toHaveTitle('(1) Agent Undo')
+  await expect(page).toHaveTitle('(1) Undomino')
   // Text that is still fading in has too little contrast for a moment.
   await expect
     .poll(async () => (await new AxeBuilder({ page }).analyze()).violations.map((violation) => violation.id))
@@ -39,7 +39,7 @@ test('shows how to connect, then every change as it comes in', async ({ page }) 
   await asked
   await page.getByRole('button', { name: 'Approve', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'This happened' })).toBeVisible()
-  await expect(page).toHaveTitle('Agent Undo')
+  await expect(page).toHaveTitle('Undomino')
   await page.reload()
   await page.locator('.entry').click()
   await page.getByRole('button', { name: 'Undo', exact: true }).click()
@@ -50,7 +50,7 @@ test('explains a refusal, a stale preview and a conflict', async ({ page }) => {
   await page.goto(running.url)
   await undo.propose({ kind: 'sql', sql: 'truncate orders' })
   await page.locator('.entry').click()
-  await expect(page.getByRole('heading', { name: 'Agent Undo refused this' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Undomino refused this' })).toBeVisible()
   await expect(page.getByRole('alert')).toContainText('Use DELETE without a WHERE instead')
 
   const change = async (sql: string) => {

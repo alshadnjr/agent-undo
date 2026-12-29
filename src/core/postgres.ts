@@ -65,14 +65,14 @@ export class Postgres {
     this.#maxRead = options.maxRead ?? 500
   }
 
-  /** Adds the `agent_undo` schema and a trigger on each table. Safe to run again. */
+  /** Adds the `undomino` schema and a trigger on each table. Safe to run again. */
   async install(): Promise<{ tracked: string[]; untracked: string[] }> {
     return this.#database.connect(async (connection) => {
       const [counting] = await select(connection, "select current_setting('track_counts') as value")
       if (counting?.value !== 'on') {
         throw new UndoError(
           'failed',
-          'This database has track_counts turned off. Agent Undo needs it to check that every change was recorded.',
+          'This database has track_counts turned off. Undomino needs it to check that every change was recorded.',
         )
       }
       await transaction(connection, WRITE, async (finish) => {
@@ -86,7 +86,7 @@ export class Postgres {
            exists (select 1 from pg_catalog.pg_trigger t where t.tgrelid = c.oid and t.tgname = $1)::text as tracked
          from pg_catalog.pg_class c join pg_catalog.pg_namespace n on n.oid = c.relnamespace
          where c.relkind in ('r', 'p') and not c.relispartition and n.nspname not like 'pg\\_%'
-           and n.nspname not in ('information_schema', 'agent_undo', 'agent_undo_trash')
+           and n.nspname not in ('information_schema', 'undomino', 'undomino_trash')
          order by 1, 2`,
         [TRIGGER],
       )
@@ -105,8 +105,8 @@ export class Postgres {
           await this.#limits(connection)
           // A cursor stops a careless "select *" from loading a whole table.
           if (!/^(select|values|table)\b/i.test(trimLead(sql))) return connection.query(sql)
-          await connection.query(`declare agent_undo_read no scroll cursor for ${sql}`)
-          return connection.query(`fetch ${this.#maxRead + 1} from agent_undo_read`)
+          await connection.query(`declare undomino_read no scroll cursor for ${sql}`)
+          return connection.query(`fetch ${this.#maxRead + 1} from undomino_read`)
         })
         return this.#columns(result)
       } catch (error) {
@@ -166,7 +166,7 @@ export class Postgres {
           if (varies.size) {
             preview = { kind: 'rows', tables: await this.#describe(connection, done.changes, new Set()) }
           }
-          await connection.query('insert into agent_undo.run (id) values ($1)', [run])
+          await connection.query('insert into undomino.run (id) values ($1)', [run])
           finish('commit')
         })
         return { result: this.#columns(result), size: changes.length, ...(preview && { preview }) }
@@ -181,7 +181,7 @@ export class Postgres {
   /** Says whether a run was committed. This settles what happened after a crash. */
   async committed(run: string): Promise<boolean> {
     return this.#database.connect(async (connection) => {
-      const rows = await select(connection, 'select id from agent_undo.run where id = $1', [run])
+      const rows = await select(connection, 'select id from undomino.run where id = $1', [run])
       return rows.length > 0
     })
   }
@@ -190,7 +190,7 @@ export class Postgres {
   async undo(run: string, as: string): Promise<void> {
     return this.#database.connect(async (connection) => {
       try {
-        const [record] = await select(connection, 'select dropped::text from agent_undo.run where id = $1', [run])
+        const [record] = await select(connection, 'select dropped::text from undomino.run where id = $1', [run])
         if (!record) throw new UndoError('failed', 'The record of this change is no longer in the database.')
         if (record.dropped) return await this.#undoDrop(connection, JSON.parse(record.dropped), as)
         await this.#undoRows(connection, run, as)
@@ -208,18 +208,17 @@ export class Postgres {
       transaction(connection, WRITE, async (finish) => {
         const dropped = await select(
           connection,
-          'select dropped::text from agent_undo.run where id = any($1::text[]) and dropped is not null',
+          'select dropped::text from undomino.run where id = any($1::text[]) and dropped is not null',
           [runs],
         )
-        const [trash] = await select(connection, "select to_regnamespace('agent_undo_trash')::text as found")
+        const [trash] = await select(connection, "select to_regnamespace('undomino_trash')::text as found")
         for (const row of trash?.found ? dropped : []) {
           for (const table of JSON.parse(row.dropped!) as Trashed[]) {
-            if (table.trash)
-              await connection.query(`drop table if exists ${qualified('agent_undo_trash', table.trash)}`)
+            if (table.trash) await connection.query(`drop table if exists ${qualified('undomino_trash', table.trash)}`)
           }
         }
-        await connection.query('delete from agent_undo.change where run = any($1::text[])', [runs])
-        await connection.query('delete from agent_undo.run where id = any($1::text[])', [runs])
+        await connection.query('delete from undomino.change where run = any($1::text[])', [runs])
+        await connection.query('delete from undomino.run where id = any($1::text[])', [runs])
         finish('commit')
       }),
     )
@@ -242,8 +241,8 @@ export class Postgres {
         if (args !== null) await connection.query(`drop trigger ${quote(TRIGGER)} on ${table}`)
         await connection.query(
           `create trigger ${quote(TRIGGER)} after insert or update or delete on ${table} for each row
-           when (nullif(current_setting('agent_undo.run', true), '') is not null)
-           execute function agent_undo.capture(${columns.map(literal).join(', ')})`,
+           when (nullif(current_setting('undomino.run', true), '') is not null)
+           execute function undomino.capture(${columns.map(literal).join(', ')})`,
         )
         finish('commit')
       }).catch((error) => {
@@ -263,11 +262,11 @@ export class Postgres {
     return transaction(connection, WRITE, async (finish) => {
       await this.#limits(connection)
       const before = await counts(connection)
-      await connection.query("select set_config('agent_undo.run', $1, true)", [run])
+      await connection.query("select set_config('undomino.run', $1, true)", [run])
       const result = await connection.query(sql)
       await connection.query('set constraints all immediate')
       const changes = await this.#recorded(connection, run, before)
-      await connection.query("select set_config('agent_undo.run', '', true)")
+      await connection.query("select set_config('undomino.run', '', true)")
       await then?.({ result, changes }, finish)
       return { result, changes }
     })
@@ -283,16 +282,16 @@ export class Postgres {
       (
         await select(
           connection,
-          'select relation::text, count(*)::text as total from agent_undo.change where run = $1 group by 1',
+          'select relation::text, count(*)::text as total from undomino.change where run = $1 group by 1',
           [run],
         )
       ).map((row) => [row.relation!, Number(row.total)]),
     )
     const total = [...recorded.values()].reduce((sum, count) => sum + count, 0)
     // The count is only worth something if it was running, so check that it saw the record being written.
-    const [log] = [...after].filter(([, now]) => now.schema === 'agent_undo' && now.name === 'change')
+    const [log] = [...after].filter(([, now]) => now.schema === 'undomino' && now.name === 'change')
     if ((log ? log[1].total - (before.get(log[0])?.total ?? 0) : 0) !== total) {
-      throw new UndoError('not-undoable', "This statement changes Agent Undo's own records, so it was not run.")
+      throw new UndoError('not-undoable', "This statement changes Undomino's own records, so it was not run.")
     }
     const [foreign] = await select(
       connection,
@@ -305,28 +304,28 @@ export class Postgres {
     if (foreign) {
       throw new UndoError(
         'not-undoable',
-        `This would change ${readable(foreign.schema!, foreign.name!)}, which is kept in another database, so Agent Undo can't record it.`,
+        `This would change ${readable(foreign.schema!, foreign.name!)}, which is kept in another database, so Undomino can't record it.`,
       )
     }
     for (const [relation, now] of after) {
       const was = before.get(relation)
       const count = now.total - (was?.total ?? 0)
       if (count === 0) continue
-      if (now.schema === 'agent_undo') {
+      if (now.schema === 'undomino') {
         if (now.name === 'change' && now.rewritten === (was?.rewritten ?? 0) && count === total) continue
-        throw new UndoError('not-undoable', "This statement changes Agent Undo's own records, so it was not run.")
+        throw new UndoError('not-undoable', "This statement changes Undomino's own records, so it was not run.")
       }
       if (now.schema === 'pg_catalog') {
         throw new UndoError(
           'not-undoable',
-          'This statement changes the structure of the database, which Agent Undo can only undo for DROP TABLE.',
+          'This statement changes the structure of the database, which Undomino can only undo for DROP TABLE.',
         )
       }
       if (count !== (recorded.get(relation) ?? 0)) {
         const table = readable(now.schema, now.name)
         throw new UndoError(
           'not-undoable',
-          `This would change ${table}, which Agent Undo can't record. The usual reason is that the table has no primary key.`,
+          `This would change ${table}, which Undomino can't record. The usual reason is that the table has no primary key.`,
         )
       }
     }
@@ -343,7 +342,7 @@ export class Postgres {
     const rows = await select(
       connection,
       `select relation::text, table_schema, table_name, key_before, key_after, before::text, after::text
-       from agent_undo.change where run = $1 order by id`,
+       from undomino.change where run = $1 order by id`,
       [run],
     )
     return net(rows)
@@ -405,7 +404,7 @@ export class Postgres {
           'Putting these rows back would also change other rows, because newer data now depends on them. Nothing was changed.',
         )
       }
-      await connection.query('insert into agent_undo.run (id) values ($1)', [as])
+      await connection.query('insert into undomino.run (id) values ($1)', [as])
       finish('commit')
     })
   }
@@ -413,9 +412,9 @@ export class Postgres {
   /** Puts the old rows back. Returns whether the result is exactly how things were. */
   async #putBack(connection: Connection, plans: TablePlan[], changes: NetChange[], as: string): Promise<boolean> {
     const paused = await pauseTriggers(connection, plans)
-    await connection.query("select set_config('agent_undo.run', $1, true)", [as])
+    await connection.query("select set_config('undomino.run', $1, true)", [as])
     await restore(connection, plans)
-    await connection.query("select set_config('agent_undo.run', '', true)")
+    await connection.query("select set_config('undomino.run', '', true)")
     await resumeTriggers(connection, paused)
     // The undo was recorded like any other change, so check it against the original.
     return mirrors(await this.#net(connection, as), changes)
@@ -437,7 +436,7 @@ export class Postgres {
     }
     throw new UndoError(
       'not-undoable',
-      `Agent Undo tried this and could not put the rows back afterwards, so it won't run it. ${why}`,
+      `Undomino tried this and could not put the rows back afterwards, so it won't run it. ${why}`,
     )
   }
 
@@ -480,14 +479,14 @@ export class Postgres {
       await connection.query('savepoint before_drop')
       await connection.query(sql)
       await connection.query('rollback to savepoint before_drop')
-      await connection.query('create schema if not exists agent_undo_trash')
+      await connection.query('create schema if not exists undomino_trash')
       const trashed: Trashed[] = []
       for (const [i, { schema, name }] of found.entries()) {
         const trash = `${run}/${i + 1}`
-        await move(connection, schema, name, 'agent_undo_trash', trash)
+        await move(connection, schema, name, 'undomino_trash', trash)
         trashed.push({ schema, name, trash })
       }
-      await connection.query('insert into agent_undo.run (id, dropped) values ($1, $2::json)', [
+      await connection.query('insert into undomino.run (id, dropped) values ($1, $2::json)', [
         run,
         JSON.stringify(trashed),
       ])
@@ -508,7 +507,7 @@ export class Postgres {
           ])
           if (!table?.relation)
             throw new UndoError('changed-since', `The table ${readable(schema, name)} no longer exists.`)
-          await move(connection, schema, name, 'agent_undo_trash', back)
+          await move(connection, schema, name, 'undomino_trash', back)
           reversed.push({ schema, name, trash: back })
           continue
         }
@@ -519,10 +518,10 @@ export class Postgres {
             `A new table called ${readable(schema, name)} exists now. Rename it first, then undo.`,
           )
         }
-        await move(connection, 'agent_undo_trash', trash!, schema, name)
+        await move(connection, 'undomino_trash', trash!, schema, name)
         reversed.push({ schema, name, back: trash! })
       }
-      await connection.query('insert into agent_undo.run (id, dropped) values ($1, $2::json)', [
+      await connection.query('insert into undomino.run (id, dropped) values ($1, $2::json)', [
         as,
         JSON.stringify(reversed),
       ])
@@ -545,12 +544,12 @@ export class Postgres {
       if (
         table.kind !== 'r' ||
         table.family === 'true' ||
-        table.schema!.startsWith('agent_undo') ||
+        table.schema!.startsWith('undomino') ||
         table.schema === 'pg_catalog'
       ) {
         throw new UndoError(
           'not-undoable',
-          `Agent Undo can't undo dropping ${label}, because it isn't an ordinary table.`,
+          `Undomino can't undo dropping ${label}, because it isn't an ordinary table.`,
         )
       }
       const [count] = await select(
@@ -935,7 +934,7 @@ function mirrors(undone: NetChange[], original: NetChange[]): boolean {
 
 async function move(connection: Connection, schema: string, name: string, toSchema: string, toName: string) {
   // Renamed in two steps, so neither schema ever holds a clashing name.
-  if (toSchema === 'agent_undo_trash') {
+  if (toSchema === 'undomino_trash') {
     await connection.query(`alter table ${qualified(schema, name)} rename to ${quote(toName)}`)
     await connection.query(`alter table ${qualified(schema, toName)} set schema ${quote(toSchema)}`)
   } else {
@@ -968,7 +967,7 @@ function sqlState(error: unknown): string | undefined {
   return (error as { code?: string } | undefined)?.code
 }
 
-/** Rewrites the errors that Agent Undo causes itself. Postgres's own messages are passed on. */
+/** Rewrites the errors that Undomino causes itself. Postgres's own messages are passed on. */
 function friendly(error: unknown): UndoError {
   if (error instanceof UndoError) return error
   const message = error instanceof Error ? error.message : String(error)

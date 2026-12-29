@@ -4,17 +4,17 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, test } from 'node:test'
 import type { Action, Request } from '../src/core/index.ts'
-import { AgentUndo } from '../src/core/index.ts'
+import { Undomino } from '../src/core/index.ts'
 import { folder } from '../src/node/disk.ts'
 import { folderStore } from '../src/node/store.ts'
 
 let root: string
-let undo: AgentUndo
+let undo: Undomino
 const at = (...parts: string[]) => path.join(root, ...parts)
-const open = async () => AgentUndo.open({ disk: await folder(root), store: await folderStore(at('.agent-undo')) })
+const open = async () => Undomino.open({ disk: await folder(root), store: await folderStore(at('.undomino')) })
 
 beforeEach(async () => {
-  root = await mkdtemp(path.join(tmpdir(), 'agent-undo-'))
+  root = await mkdtemp(path.join(tmpdir(), 'undomino-'))
   await mkdir(at('docs/deep'), { recursive: true })
   await writeFile(at('readme.md'), 'hello\n')
   await writeFile(at('docs/a.txt'), 'a')
@@ -27,7 +27,7 @@ async function snapshot(directory = root): Promise<Record<string, string>> {
   const found: Record<string, string> = {}
   for (const entry of await readdir(directory, { withFileTypes: true, recursive: true })) {
     const full = path.join(entry.parentPath, entry.name)
-    if (full.includes('.agent-undo')) continue
+    if (full.includes('.undomino')) continue
     found[path.relative(root, full)] = entry.isFile() ? (await readFile(full)).toString('hex') : 'folder'
   }
   return found
@@ -135,7 +135,7 @@ describe('staying inside the folder', () => {
     assert.ok(!(await undo.listFiles()).some((file) => file.startsWith('out')))
   })
   test('refuses its own history, .git and node_modules', async () => {
-    await rejects({ kind: 'delete', path: '.agent-undo' }, /does not touch .agent-undo/)
+    await rejects({ kind: 'delete', path: '.undomino' }, /does not touch .undomino/)
     await rejects({ kind: 'write', path: '.GIT/config', content: 'x' }, /does not touch .GIT/)
     assert.deepEqual(await undo.listFiles(), ['docs/a.txt', 'docs/deep/b.bin', 'readme.md'])
   })
@@ -182,7 +182,7 @@ describe('keeping the history on disk', () => {
   test('puts everything back if it was cut off halfway', async () => {
     const start = await snapshot()
     const action = await propose({ kind: 'delete', path: 'docs' })
-    const file = at('.agent-undo/actions', `${action.id}.json`)
+    const file = at('.undomino/actions', `${action.id}.json`)
     const saved = JSON.parse(await readFile(file, 'utf8'))
     Object.assign(saved.action, { runs: 1, running: { id: `${action.id}-1`, doing: 'apply' } })
     await writeFile(file, JSON.stringify(saved))
@@ -194,7 +194,7 @@ describe('keeping the history on disk', () => {
   test('keeps its history out of reach when it has another name', async () => {
     await undo.close()
     const store = await folderStore(at('past'))
-    undo = await AgentUndo.open({ disk: await folder(root, at('past')), store })
+    undo = await Undomino.open({ disk: await folder(root, at('past')), store })
     assert.ok(!(await undo.listFiles()).some((file) => file.startsWith('past/')))
     for (const path of ['past/.gitignore', 'PAST/x', 'past']) {
       await assert.rejects(undo.propose({ kind: 'write', path, content: '' }), /own history/)
@@ -205,10 +205,10 @@ describe('keeping the history on disk', () => {
     const old = await propose({ kind: 'delete', path: 'docs' })
     await undo.approve(old.id)
     const waiting = await propose({ kind: 'write', path: 'readme.md', content: 'x' })
-    assert.equal((await readdir(at('.agent-undo/files'))).length, 4)
+    assert.equal((await readdir(at('.undomino/files'))).length, 4)
     assert.equal(await undo.forgetBefore(new Date(Date.now() + 1000)), 1)
-    assert.equal((await readdir(at('.agent-undo/files'))).length, 2)
+    assert.equal((await readdir(at('.undomino/files'))).length, 2)
     assert.equal(undo.get(waiting.id).status, 'pending')
-    assert.equal(await readFile(at('.agent-undo/.gitignore'), 'utf8'), '*\n')
+    assert.equal(await readFile(at('.undomino/.gitignore'), 'utf8'), '*\n')
   })
 })

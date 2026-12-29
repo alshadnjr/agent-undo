@@ -5,7 +5,7 @@ import type { Disk } from '../core/files.ts'
 import { UndoError } from '../core/types.ts'
 
 /** Folders that are never read, listed or changed. */
-const HIDDEN = new Set(['.agent-undo', '.git', 'node_modules'])
+const HIDDEN = new Set(['.undomino', '.git', 'node_modules'])
 /** Files such as .env and .env.local often hold the password that this tool keeps from the agent. */
 const isHidden = (name: string) => {
   const lower = name.toLowerCase()
@@ -36,14 +36,14 @@ export async function folder(root: string, history?: string): Promise<Disk> {
       const info = await stat(current)
       if (!info) return
       if (info.isSymbolicLink())
-        throw new UndoError('failed', `${relative} goes through a link, which Agent Undo does not follow.`)
+        throw new UndoError('failed', `${relative} goes through a link, which Undomino does not follow.`)
     }
   }
 
   function check(relative: string): void {
     const hidden = relative.split('/').find(isHidden)
-    if (hidden) throw new UndoError('failed', `Agent Undo does not touch ${hidden}.`)
-    if (kept && inside(relative)) throw new UndoError('failed', 'Agent Undo does not touch its own history.')
+    if (hidden) throw new UndoError('failed', `Undomino does not touch ${hidden}.`)
+    if (kept && inside(relative)) throw new UndoError('failed', 'Undomino does not touch its own history.')
   }
 
   /** The path as the disk spells it. One file can have several names, such as GIT~1 for .git on Windows. */
@@ -62,12 +62,12 @@ export async function folder(root: string, history?: string): Promise<Disk> {
     async resolve(given) {
       const relative = path.relative(top, path.resolve(top, given)).split(path.sep).join('/')
       if (relative === '..' || relative.startsWith('../') || path.isAbsolute(relative) || given.includes('\0')) {
-        throw new UndoError('failed', `${given} is outside the folder that Agent Undo looks after.`)
+        throw new UndoError('failed', `${given} is outside the folder that Undomino looks after.`)
       }
       if (relative === '') return '.'
       // Windows ignores a dot or space at the end of a name, and reads a colon as a hidden part of a file.
       if (process.platform === 'win32' && relative.split('/').some((part) => /[. ]$|:/.test(part))) {
-        throw new UndoError('failed', `${given} is not a name that Agent Undo can use on Windows.`)
+        throw new UndoError('failed', `${given} is not a name that Undomino can use on Windows.`)
       }
       check(relative)
       await noLinks(relative)

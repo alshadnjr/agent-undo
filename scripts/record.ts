@@ -5,12 +5,12 @@
 import { readFile, writeFile } from 'node:fs/promises'
 import { PGlite } from '@electric-sql/pglite'
 import { script, shop } from '../src/core/demo.ts'
-import { AgentUndo, memoryStore, pglite } from '../src/core/index.ts'
+import { memoryStore, pglite, Undomino } from '../src/core/index.ts'
 
 const file = new URL('../web/src/site/recorded.json', import.meta.url)
 const database = await PGlite.create()
 await database.exec(shop())
-const undo = await AgentUndo.open({ database: pglite(database), store: memoryStore() })
+const undo = await Undomino.open({ database: pglite(database), store: memoryStore() })
 
 const ids = async (table: string) =>
   (await database.query<{ id: number }>(`select id from ${table} order by id`)).rows.map((row) => row.id)

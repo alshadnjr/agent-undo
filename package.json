@@ -1,5 +1,5 @@
 {
-  "name": "agent-undo",
+  "name": "undomino",
   "version": "0.1.0",
   "description": "An undo button for AI agents: preview, approve and undo what they do to Postgres and files.",
   "keywords": [
@@ -11,12 +11,12 @@
     "human-in-the-loop",
     "ai-safety"
   ],
-  "homepage": "https://alshadnjr.github.io/agent-undo/",
+  "homepage": "https://alshadnjr.github.io/undomino/",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/alshadnjr/agent-undo.git"
+    "url": "git+https://github.com/alshadnjr/undomino.git"
   },
-  "bugs": "https://github.com/alshadnjr/agent-undo/issues",
+  "bugs": "https://github.com/alshadnjr/undomino/issues",
   "license": "MIT",
   "author": "Alshadh",
   "type": "module",
@@ -24,7 +24,7 @@
     "node": ">=22.18"
   },
   "bin": {
-    "agent-undo": "dist/node/cli.js"
+    "undomino": "dist/node/cli.js"
   },
   "exports": {
     ".": {

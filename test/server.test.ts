@@ -7,13 +7,13 @@ import { after, before, describe, test } from 'node:test'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { playAgent } from '../src/core/demo.ts'
-import type { Action, AgentUndo } from '../src/core/index.ts'
+import type { Action, Undomino } from '../src/core/index.ts'
 import { openDemo } from '../src/node/demo.ts'
 import type { Running } from '../src/node/server.ts'
 import { serve } from '../src/node/server.ts'
 
 let assets: string
-let undo: AgentUndo
+let undo: Undomino
 let closeDemo: () => Promise<void>
 let running: Running
 let agent: Client
@@ -21,7 +21,7 @@ let key: string
 let base: string
 
 before(async () => {
-  assets = await mkdtemp(path.join(tmpdir(), 'agent-undo-assets-'))
+  assets = await mkdtemp(path.join(tmpdir(), 'undomino-assets-'))
   await mkdir(path.join(assets, 'assets'))
   await writeFile(path.join(assets, 'index.html'), '<title>console</title>')
   await writeFile(path.join(assets, 'assets/a.js'), '1')
@@ -47,7 +47,7 @@ async function call(name: string, args: Record<string, unknown>): Promise<{ text
 const decide = (id: string, verb: string, body: unknown = {}, headers: Record<string, string> = {}) =>
   fetch(`${base}/api/actions/${id}/${verb}`, {
     method: 'POST',
-    headers: { 'x-agent-undo-key': key, 'content-type': 'application/json', ...headers },
+    headers: { 'x-undomino-key': key, 'content-type': 'application/json', ...headers },
     body: JSON.stringify(body),
   })
 const newest = () => undo.list()[0] as Action
@@ -138,7 +138,7 @@ describe('the console', () => {
     assert.equal((await decide('nope', 'undo')).status, 409)
     const broken = {
       method: 'POST',
-      headers: { 'x-agent-undo-key': key, 'content-type': 'application/json' },
+      headers: { 'x-undomino-key': key, 'content-type': 'application/json' },
       body: '{',
     }
     assert.equal((await fetch(`${base}/api/actions/x/block`, broken)).status, 400)
@@ -158,7 +158,7 @@ describe('keeping others out', () => {
   test('needs the key to see or decide anything', async () => {
     const { id } = newest()
     for (const wrong of ['', key.slice(1), `${key}x`]) {
-      assert.equal((await decide(id, 'approve', {}, { 'x-agent-undo-key': wrong })).status, 401)
+      assert.equal((await decide(id, 'approve', {}, { 'x-undomino-key': wrong })).status, 401)
       assert.equal((await fetch(`${base}/api/events?key=${wrong}`)).status, 401)
     }
     // Links end up in logs and histories, so a key in one must not be enough to decide.

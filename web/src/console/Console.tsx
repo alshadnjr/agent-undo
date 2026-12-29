@@ -46,7 +46,7 @@ export function Console({ client, empty }: { client: Client; empty: (snapshot: S
         </p>
         {!snapshot.connected && (
           <p className="offline" role="alert">
-            The connection dropped. Check that Agent Undo is still running in the terminal.
+            The connection dropped. Check that Undomino is still running in the terminal.
           </p>
         )}
         {actions.length === 0 ? (
@@ -111,7 +111,7 @@ const HEADLINE: Record<Status, string> = {
   applied: 'This happened',
   undone: 'This was undone',
   blocked: 'You blocked this',
-  refused: 'Agent Undo refused this',
+  refused: 'Undomino refused this',
 }
 
 function Detail({ action, actions, client }: { action: Action; actions: Action[]; client: Client }) {

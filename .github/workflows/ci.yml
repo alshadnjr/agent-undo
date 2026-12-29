@@ -103,13 +103,13 @@ jobs:
         run: |
           mkdir "$RUNNER_TEMP/new" && cd "$RUNNER_TEMP/new"
           npm init -y > /dev/null
-          npm install "$GITHUB_WORKSPACE"/agent-undo-*.tgz
-          npx agent-undo --help
-          npx agent-undo demo --port 4300 > demo.log 2>&1 &
+          npm install "$GITHUB_WORKSPACE"/undomino-*.tgz
+          npx undomino --help
+          npx undomino demo --port 4300 > demo.log 2>&1 &
           for _ in $(seq 60); do grep -q 'Watch it here' demo.log && break; sleep 1; done
           cat demo.log
           url=$(grep -o 'http://[^ ]*' demo.log | head -1)
-          curl -sSf "$url" | grep -q 'Agent Undo'
+          curl -sSf "$url" | grep -q 'Undomino'
 
   browsers:
     name: Website and console in ${{ matrix.project }}
@@ -179,7 +179,7 @@ jobs:
           PAGE: ${{ steps.pages.outputs.page_url }}
         run: |
           curl -fsS --retry 5 --retry-delay 5 --retry-all-errors "$PAGE" -o page.html
-          grep -q "<title>Agent Undo" page.html
+          grep -q "<title>Undomino" page.html
           grep -oE '(src|href)="\./[^"]+"' page.html | sed -E 's/.*"\.\/(.*)"/\1/' | while read -r file; do
             curl -fsS --retry 3 --retry-all-errors -o /dev/null -w "%{http_code} $file\n" "$PAGE$file"
           done

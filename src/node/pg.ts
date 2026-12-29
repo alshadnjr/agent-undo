@@ -3,7 +3,7 @@ import type { Database } from '../core/database.ts'
 
 /** Uses a Postgres server. */
 export function postgres(url: string): Database {
-  const pool = new pg.Pool({ connectionString: url, max: 2, application_name: 'agent-undo' })
+  const pool = new pg.Pool({ connectionString: url, max: 2, application_name: 'undomino' })
   // A connection that drops while idle is replaced on the next query.
   pool.on('error', () => {})
   return {

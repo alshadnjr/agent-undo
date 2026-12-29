@@ -1,4 +1,4 @@
-/** The little that Agent Undo needs from a Postgres driver. */
+/** The little that Undomino needs from a Postgres driver. */
 export interface Connection {
   /**
    * Runs one statement and returns every value as text. It must use the extended
@@ -40,7 +40,7 @@ export async function transaction<T>(
   }
 }
 
-/** Reads a result as objects, for the queries Agent Undo writes itself. */
+/** Reads a result as objects, for the queries Undomino writes itself. */
 export async function select(
   connection: Connection,
   sql: string,

@@ -2,7 +2,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
 import type { Action, Columns, Outcome, Request } from '../core/types.ts'
 import { UndoError } from '../core/types.ts'
-import type { AgentUndo } from '../core/undo.ts'
+import type { Undomino } from '../core/undo.ts'
 
 /** Most clients give up on a tool after a minute, so answer before that. */
 const PATIENCE = 45_000
@@ -14,9 +14,9 @@ const reason = z
   .describe('Why you are making this change, in one short sentence. The person approving it reads this.')
 
 /** The tools an agent gets. None of them can approve anything. */
-export function mcpServer(undo: AgentUndo, version: string, patience = PATIENCE): McpServer {
+export function mcpServer(undo: Undomino, version: string, patience = PATIENCE): McpServer {
   const server = new McpServer(
-    { name: 'agent-undo', version },
+    { name: 'undomino', version },
     {
       instructions:
         'Use these tools for the database and files they cover, instead of any other way of reaching them. ' +

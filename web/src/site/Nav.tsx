@@ -56,7 +56,7 @@ export function Nav() {
     <header className={`nav ${away && !open ? 'away' : ''}`} data-on={open ? 'ink' : tone}>
       {/* biome-ignore lint/a11y/useValidAnchor: it is a real link that also closes the menu */}
       <a className="brand" href="#top" onClick={() => setOpen(false)}>
-        Agent Undo
+        Undomino
       </a>
       <nav aria-label="Main" className="wide">
         {LINKS.map(({ href, label }) => (

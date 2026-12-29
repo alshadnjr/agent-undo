@@ -160,7 +160,7 @@ test('every link in the menu leads somewhere', async ({ page, isMobile }) => {
   }
   for (const link of await page.locator('a[href^="https:"]').all()) {
     expect(await link.getAttribute('href')).toMatch(
-      /^https:\/\/(github\.com\/alshadnjr\/agent-undo|alshadh-portfolio\.vercel\.app)$/,
+      /^https:\/\/(github\.com\/alshadnjr\/undomino|alshadh-portfolio\.vercel\.app)$/,
     )
   }
 })
